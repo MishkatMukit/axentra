@@ -1,0 +1,75 @@
+enum HabitTrackingMode {
+  BINARY
+  COUNT
+  DURATION_MINUTES
+  TIME_BLOCKS
+
+  @@schema("habits")
+}
+
+enum DayCompletionStatus {
+  MISSED
+  PARTIAL
+  COMPLETED
+  SKIPPED_REST_DAY
+
+  @@schema("habits")
+}
+
+model Habit {
+  id                  String            @id @default(cuid())
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                String
+  category            String // CAREER | STUDY | HEALTH | MINDSET
+  contributesToCareer Boolean           @default(true)
+  trackingMode        HabitTrackingMode
+  targetValue         Int               @default(1)
+  unitLabel           String?
+  targetTimeBlocks    String[] // ["MORNING", "AFTERNOON", "EVENING", "NIGHT"]
+  scheduledWeekdays   Int[] // ISO weekdays [1..7], 1=Mon, 7=Sun
+  weeklyTargetDays    Int               @default(6)
+  isArchived          Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  checkIns     HabitCheckIn[]
+  dailyRollups HabitDailyRollup[]
+
+  @@index([userId, isArchived])
+  @@schema("habits")
+}
+
+model HabitCheckIn {
+  id         String   @id @default(cuid())
+  habitId    String
+  habit      Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId     String
+  localDate  DateTime @db.Date
+  occurredAt DateTime @default(now())
+  valueDelta Int      @default(1)
+  timeBlock  String?
+  note       String?
+
+  @@index([habitId, localDate])
+  @@index([userId, localDate])
+  @@schema("habits")
+}
+
+model HabitDailyRollup {
+  id                  String              @id @default(cuid())
+  habitId             String
+  habit               Habit               @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId              String
+  localDate           DateTime            @db.Date
+  achievedValue       Int                 @default(0)
+  targetValueSnapshot Int
+  completedTimeBlocks String[]
+  completionRatio     Float               @default(0)
+  status              DayCompletionStatus @default(MISSED)
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([habitId, localDate])
+  @@index([userId, localDate])
+  @@schema("habits")
+}

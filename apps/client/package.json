@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@axentra/contracts": "*",
+    "@google/genai": "^3.10.0",
     "@hookform/resolvers": "^7.0.21",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.93.0",

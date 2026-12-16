@@ -29,6 +29,7 @@ model User {
   // Ownership back-relations (spec section 4) are added as each module's models land
   jobApplications JobApplication[]
   habits          Habit[]
+  aiExecutionLogs AiExecutionLog[]
 
   @@index([authProvider])
   @@schema("identity")

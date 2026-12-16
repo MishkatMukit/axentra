@@ -12,6 +12,10 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional().transform((v) => v || undefined),
   GOOGLE_CALLBACK_URL: z.url().default("http://localhost:4000/api/v1/auth/google/callback"),
   CLIENT_AUTH_CALLBACK_URL: z.url().default("http://localhost:3000/auth/callback"),
+  // Optional until the key exists; AI features answer 503 without it
+  GEMINI_API_KEY: z.string().optional().transform((v) => v || undefined),
+  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  AI_DAILY_BUDGET_USD: z.coerce.number().positive().default(2),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -34,6 +38,11 @@ const config = {
     callback_url: parsed.data.GOOGLE_CALLBACK_URL,
   },
   client_auth_callback_url: parsed.data.CLIENT_AUTH_CALLBACK_URL,
+  ai: {
+    gemini_api_key: parsed.data.GEMINI_API_KEY,
+    gemini_model: parsed.data.GEMINI_MODEL,
+    daily_budget_usd: parsed.data.AI_DAILY_BUDGET_USD,
+  },
   access_token_ttl: "15m",
   refresh_token_ttl_ms: 14 * 24 * 60 * 60 * 1000,
 };

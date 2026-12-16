@@ -1,0 +1,20 @@
+// analytics schema (spec section 4). SkillTag lands with JD parsing (3.3); mastery and readiness in M5.
+
+model AiExecutionLog {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module           String
+  operation        String
+  model            String
+  promptVersion    String
+  inputTokens      Int
+  outputTokens     Int
+  latencyMs        Int
+  estimatedCostUsd Decimal  @db.Decimal(10, 6)
+  succeeded        Boolean
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@schema("analytics")
+}

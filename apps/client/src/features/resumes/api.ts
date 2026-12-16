@@ -1,4 +1,4 @@
-import type { ResumeDocument, ResumeDocumentDetail, ResumeJson, ResumeVersion } from "@axentra/contracts";
+import type { ResumeDocument, ResumeDocumentDetail, ResumeDownload, ResumeJson, ResumeVersion } from "@axentra/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
@@ -13,14 +13,18 @@ export const useResumes = () => useQuery({ queryKey: resumeKeys.all, queryFn: ()
 export const useResumeDocument = (id: string) =>
   useQuery({ queryKey: resumeKeys.doc(id), queryFn: () => api<ResumeDocumentDetail>(`/resumes/${id}`) });
 
-// Versions never change, so a fetched one stays fresh forever
+// Version content never changes; only pdfReady flips once, so poll until then (about 2 minutes at most)
 export const useResumeVersion = (id: string | undefined) =>
   useQuery({
     queryKey: resumeKeys.version(id ?? ""),
     queryFn: () => api<ResumeVersion>(`/resumes/versions/${id}`),
     enabled: Boolean(id),
     staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data && !q.state.data.pdfReady && q.state.dataUpdateCount < 40 ? 3000 : false),
   });
+
+export const useDownloadPdf = () =>
+  useMutation({ mutationFn: (versionId: string) => api<ResumeDownload>(`/resumes/versions/${versionId}/download`) });
 
 export const useCreateResume = () => {
   const queryClient = useQueryClient();

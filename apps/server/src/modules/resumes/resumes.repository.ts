@@ -34,7 +34,11 @@ const createVersion = (userId: string, documentId: string, structuredJson: Resum
     return version;
   });
 
+// Only the first successful build sets the key, so a retried job never rewrites it
+const setPdfKey = (id: string, pdfObjectKey: string) =>
+  prisma.resumeVersion.updateMany({ where: { id, pdfObjectKey: null }, data: { pdfObjectKey } });
+
 export type ResumeDocumentRow = Awaited<ReturnType<typeof findDocument>> & {};
 export type ResumeVersionRow = Awaited<ReturnType<typeof findVersion>> & {};
 
-export const resumesRepository = { listDocuments, createDocument, findDocument, findVersion, createVersion };
+export const resumesRepository = { listDocuments, createDocument, findDocument, findVersion, createVersion, setPdfKey };

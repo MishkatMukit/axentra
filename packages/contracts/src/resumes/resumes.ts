@@ -82,6 +82,9 @@ export const ResumeVersionSchema = z.object({
   createdAt: z.string(),
 });
 
+export const ResumeDownloadSchema = z.object({ url: z.url(), expiresAt: z.string() });
+
+export type ResumeDownload = z.infer<typeof ResumeDownloadSchema>;
 export type ResumeJson = z.infer<typeof ResumeJsonSchema>;
 export type CreateResumeInput = z.infer<typeof CreateResumeSchema>;
 export type CreateResumeVersionInput = z.infer<typeof CreateResumeVersionSchema>;

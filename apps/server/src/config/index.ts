@@ -16,6 +16,10 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().transform((v) => v || undefined),
   GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().default(2),
+  // Optional until the Cloudinary account exists; PDF builds and downloads answer 503 without them
+  CLOUDINARY_CLOUD_NAME: z.string().optional().transform((v) => v || undefined),
+  CLOUDINARY_API_KEY: z.string().optional().transform((v) => v || undefined),
+  CLOUDINARY_API_SECRET: z.string().optional().transform((v) => v || undefined),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,6 +46,11 @@ const config = {
     gemini_api_key: parsed.data.GEMINI_API_KEY,
     gemini_model: parsed.data.GEMINI_MODEL,
     daily_budget_usd: parsed.data.AI_DAILY_BUDGET_USD,
+  },
+  cloudinary: {
+    cloud_name: parsed.data.CLOUDINARY_CLOUD_NAME,
+    api_key: parsed.data.CLOUDINARY_API_KEY,
+    api_secret: parsed.data.CLOUDINARY_API_SECRET,
   },
   access_token_ttl: "15m",
   refresh_token_ttl_ms: 14 * 24 * 60 * 60 * 1000,

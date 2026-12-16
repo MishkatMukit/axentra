@@ -1,12 +1,15 @@
 import type {
   ResumeDocument,
   ResumeDocumentDetail,
+  ResumeDownload,
   ResumeJson,
   ResumeVersion,
   ResumeVersionSummary,
 } from "@axentra/contracts";
 import httpStatus from "http-status";
+import { storage } from "../../infrastructure/storage/index.js";
 import { AppError } from "../../shared/errors.js";
+import { publish } from "../../shared/event-bus.js";
 import { type ResumeDocumentRow, type ResumeVersionRow, resumesRepository } from "./resumes.repository.js";
 
 const toSummary = (v: { id: string; versionNumber: number; createdAt: Date }): ResumeVersionSummary => ({
@@ -56,7 +59,23 @@ const getVersion = async (userId: string, id: string): Promise<ResumeVersion> =>
 const createVersion = async (userId: string, documentId: string, structuredJson: ResumeJson): Promise<ResumeVersion> => {
   const row = await resumesRepository.createVersion(userId, documentId, structuredJson);
   if (!row) throw docNotFound();
+  await publish("resume.version_created", { userId, versionId: row.id });
   return toVersion(row);
 };
 
-export const resumesService = { list, create, getDocument, getVersion, createVersion };
+// Ownership is checked before anything is signed (spec section 8)
+const download = async (userId: string, versionId: string): Promise<ResumeDownload> => {
+  const row = await resumesRepository.findVersion(userId, versionId);
+  if (!row) throw new AppError("Resume version not found", httpStatus.NOT_FOUND);
+  if (!row.pdfObjectKey) throw new AppError("The PDF is still being built, try again in a moment", httpStatus.CONFLICT);
+  const { url, expiresAt } = await storage.getSignedDownloadUrl({
+    storageKey: row.pdfObjectKey,
+    assetKind: "DOCUMENT",
+    format: "pdf",
+    ttlSeconds: 300,
+    asAttachment: true,
+  });
+  return { url, expiresAt: expiresAt.toISOString() };
+};
+
+export const resumesService = { list, create, getDocument, getVersion, createVersion, download };

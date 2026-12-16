@@ -11,5 +11,6 @@ resumesRoutes.get("/", resumesController.list);
 resumesRoutes.post("/", validate(CreateResumeSchema), resumesController.create);
 // Static segments must stay above the /:docId routes (spec section 7)
 resumesRoutes.get("/versions/:versionId", resumesController.getVersion);
+resumesRoutes.get("/versions/:versionId/download", resumesController.download);
 resumesRoutes.get("/:docId", resumesController.getDocument);
 resumesRoutes.post("/:docId/versions", validate(CreateResumeVersionSchema), resumesController.createVersion);

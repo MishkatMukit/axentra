@@ -5,7 +5,7 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/field";
-import { useResumeDocument, useResumeVersion, useSaveVersion } from "@/features/resumes/api";
+import { useDownloadPdf, useResumeDocument, useResumeVersion, useSaveVersion } from "@/features/resumes/api";
 import { EMPTY_RESUME, ResumeEditor } from "@/features/resumes/resume-editor";
 import { useAuth } from "@/lib/auth";
 
@@ -20,6 +20,7 @@ export default function ResumeEditorPage({ params }: { params: Promise<{ docId: 
   const versionId = picked ?? latestId;
   const version = useResumeVersion(versionId);
   const [savedNumber, setSavedNumber] = useState<number | null>(null);
+  const download = useDownloadPdf();
 
   if (doc.isPending || (versionId && version.isPending)) {
     return <div role="status" aria-label="Loading resume" className="h-96 max-w-3xl animate-pulse rounded-lg bg-border/60" />;
@@ -59,6 +60,24 @@ export default function ResumeEditorPage({ params }: { params: Promise<{ docId: 
           </div>
         )}
       </div>
+
+      {version.data && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!version.data.pdfReady || download.isPending}
+            onClick={() => download.mutate(version.data.id, { onSuccess: ({ url }) => window.location.assign(url) })}
+          >
+            {version.data.pdfReady ? (download.isPending ? "Preparing…" : `Download v${version.data.versionNumber} PDF`) : "Building PDF…"}
+          </Button>
+          {download.isError && (
+            <p role="alert" className="text-[13px] text-status-danger">
+              {download.error.message}
+            </p>
+          )}
+        </div>
+      )}
 
       <p aria-live="polite" className="text-[13px] text-text-muted">
         {savedNumber

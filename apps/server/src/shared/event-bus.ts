@@ -5,6 +5,7 @@ import { getQueue, type QueueName } from "./queue.js";
 // Spec section 6 domain event catalog. Each event is added with the step that publishes it.
 export type DomainEvents = {
   "application.jd_updated": { userId: string; applicationId: string };
+  "resume.version_created": { userId: string; versionId: string };
   "habit.day_updated": { userId: string; habitId: string; localDate: string };
 };
 export type EventName = keyof DomainEvents;
@@ -13,6 +14,7 @@ export type JobData<E extends EventName> = DomainEvents[E] & { requestId?: strin
 // Event -> consumer job. shortcut: null routes nowhere until the consumer exists (habit.day_updated -> analytics.recalc_readiness lands in M5).
 export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | null } = {
   "application.jd_updated": { queue: "ai-heavy", job: "applications.parse_jd" },
+  "resume.version_created": { queue: "document-render", job: "resumes.compile_pdf" },
   "habit.day_updated": null,
 };
 

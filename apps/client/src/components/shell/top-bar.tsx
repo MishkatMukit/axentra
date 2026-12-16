@@ -4,8 +4,11 @@ import type { Profile } from "@axentra/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Briefcase, CalendarCheck, ChevronDown, LogOut, Mic, Plus, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MorphSearch, type MorphSearchHandle, type SearchItem } from "@/components/motion/morph-search";
+import { useSkillMasteries } from "@/features/analytics/api";
+import { useBoard } from "@/features/applications/api";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -32,6 +35,19 @@ const QUICK_LINKS = [
   { href: "/habits", label: "Log daily habit", icon: CalendarCheck },
 ];
 
+const BASE_SEARCH_ITEMS: SearchItem[] = [
+  { title: "Dashboard & readiness", subtitle: "Analytics · Career readiness score & AI spend", href: "/dashboard", keywords: "home overview score analytics" },
+  { title: "Applications list", subtitle: "Pipeline · Manage & filter roles", href: "/applications", keywords: "jobs tracker jd" },
+  { title: "Kanban board", subtitle: "Pipeline · Drag stages", href: "/applications/board", keywords: "board status" },
+  { title: "Resume studio", subtitle: "Documents · Master CV & PDF", href: "/resumes", keywords: "cv pdf tailor import" },
+  { title: "Prep drill launcher", subtitle: "Practice · Topic, generic & job-post", href: "/prep", keywords: "study quiz mcq" },
+  { title: "Quick generic drill", subtitle: "Practice · Biased by weak spots", href: "/prep?mode=GENERIC", keywords: "weak spots mixed" },
+  { title: "Voice mock interviews", subtitle: "Practice · WebRTC sessions & scorecards", href: "/interviews", keywords: "mic gemini" },
+  { title: "Today habits", subtitle: "Daily system · Check-ins & streak", href: "/habits", keywords: "log checkin" },
+  { title: "Habit 12-week matrix", subtitle: "Daily system · Heatmap & streaks", href: "/habits/matrix", keywords: "grid consistency" },
+  { title: "Account & preferences", subtitle: "Settings · Timezone, cutoff & password", href: "/settings", keywords: "profile password" },
+];
+
 const initialsOf = (name?: string | null, email?: string | null) => {
   const source = (name || email || "AX").trim();
   const parts = source.split(/[\s@._-]+/).filter(Boolean);
@@ -41,10 +57,26 @@ const initialsOf = (name?: string | null, email?: string | null) => {
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => api<Profile>("/profile/me") });
+  const boardApps = useBoard();
+  const skillMasteries = useSkillMasteries();
+
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<MorphSearchHandle>(null);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && window.innerWidth >= 1024) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -61,6 +93,22 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
+
+  const searchItems = useMemo<SearchItem[]>(() => {
+    const apps: SearchItem[] = (boardApps.data ?? []).slice(0, 20).map((a) => ({
+      title: `${a.position} · ${a.companyName}`,
+      subtitle: `Application · ${a.location}`,
+      href: "/applications",
+      keywords: `${a.companyName} ${a.position} ${a.status}`,
+    }));
+    const skills: SearchItem[] = (skillMasteries.data ?? []).slice(0, 12).map((s) => ({
+      title: `Drill ${s.displayName}`,
+      subtitle: `Weak spot · ${s.ewmaScore.toFixed(1)} / 100`,
+      href: `/prep?mode=TOPIC_BASED&topic=${encodeURIComponent(s.displayName)}`,
+      keywords: `${s.displayName} ${s.skillTagSlug} prep`,
+    }));
+    return [...BASE_SEARCH_ITEMS, ...apps, ...skills];
+  }, [boardApps.data, skillMasteries.data]);
 
   const current = PAGE_META.find((m) => pathname === m.match || pathname.startsWith(m.match)) ?? {
     title: "Workspace",
@@ -80,14 +128,26 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </div>
 
       <div className="flex items-center gap-2.5">
+        <div className="relative hidden h-10 w-80 lg:block">
+          <MorphSearch
+            ref={searchRef}
+            items={searchItems}
+            placeholder="Search pages, roles, skills…"
+            clearOnSelect
+            onSelect={(item) => {
+              if (item.href) router.push(item.href);
+            }}
+            className="absolute top-0 right-0 left-0 z-30 w-full"
+          />
+        </div>
+
         <button
           type="button"
           onClick={onOpenPalette}
-          className="hidden h-8 items-center gap-2.5 rounded-md border border-border bg-surface-muted/70 px-3 text-[12px] text-text-muted transition-colors hover:bg-surface-muted hover:text-ink-950 focus-visible:outline-2 focus-visible:outline-ink-950 lg:inline-flex"
+          aria-label="Open quick jump search"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-text-muted hover:bg-surface-muted hover:text-ink-950 lg:hidden"
         >
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Search pages & drills…</span>
-          <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">Ctrl K</kbd>
         </button>
 
         <div ref={menuRef} className="relative">

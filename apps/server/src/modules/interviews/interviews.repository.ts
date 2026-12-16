@@ -249,6 +249,41 @@ const closeStaleLive = (staleBefore: Date) =>
     return closed;
   });
 
+const refreshForResume = (userId: string, id: string) =>
+  prisma.$transaction(async (tx) => {
+    const existing = await tx.mockInterview.findFirst({
+      where: owned(userId, id),
+      include: { turns: { orderBy: { sequenceNumber: "asc" } }, evaluation: true },
+    });
+    if (!existing) return { kind: "NOT_FOUND" as const };
+    if (existing.state !== "LIVE" && existing.state !== "PROVISIONED") return { kind: "CONFLICT" as const };
+
+    const now = new Date();
+    const serverElapsed = existing.startedAt ? Math.max(0, Math.floor((now.getTime() - existing.startedAt.getTime()) / 1000)) : 0;
+    const durationSeconds = Math.min(existing.targetDurationSec * 2, Math.max(existing.durationSeconds, serverElapsed));
+
+    if (existing.state === "LIVE") {
+      const lastActive = existing.lastHeartbeatAt ?? existing.startedAt ?? existing.createdAt;
+      if (now.getTime() - lastActive.getTime() > 90_000) {
+        await tx.mockInterview.updateMany({
+          where: { ...owned(userId, id), state: "LIVE" },
+          data: { state: "COMPLETED", endedAt: now, durationSeconds, errorMessage: null },
+        });
+        return { kind: "EXPIRED" as const };
+      }
+      await tx.mockInterview.update({
+        where: { id },
+        data: { lastHeartbeatAt: now, durationSeconds },
+      });
+    }
+
+    const refreshed = await tx.mockInterview.findUniqueOrThrow({
+      where: { id },
+      include: { turns: { orderBy: { sequenceNumber: "asc" } }, evaluation: true },
+    });
+    return { kind: "OK" as const, row: refreshed };
+  });
+
 export type InterviewDetailRow = NonNullable<Awaited<ReturnType<typeof findDetail>>>;
 export type InterviewListRow = Awaited<ReturnType<typeof listInterviews>>["rows"][number];
 
@@ -265,4 +300,5 @@ export const interviewsRepository = {
   saveEvaluation,
   failEvaluation,
   closeStaleLive,
+  refreshForResume,
 };

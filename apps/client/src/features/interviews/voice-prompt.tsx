@@ -1,10 +1,11 @@
 "use client";
 
 import type { InterviewDetail } from "@axentra/contracts";
-import { Mic, MicOff, PhoneOff } from "lucide-react";
+import { Mic, MicOff, PhoneOff, RotateCcw } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useResumeInterview } from "./api";
 import { clearProvisionPayload, readProvisionPayload, type StoredProvisionPayload } from "./turn-buffer";
 import { useVoiceSession } from "./use-voice-session";
 
@@ -12,6 +13,12 @@ const formatClock = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+};
+
+const computeInitialElapsed = (interview: InterviewDetail) => {
+  if (!interview.startedAt || interview.state !== "LIVE") return interview.durationSeconds;
+  const wallElapsed = Math.max(0, Math.floor((Date.now() - Date.parse(interview.startedAt)) / 1000));
+  return Math.min(interview.targetDurationSec * 2, Math.max(interview.durationSeconds, wallElapsed));
 };
 
 export function VoicePrompt({
@@ -24,7 +31,9 @@ export function VoicePrompt({
   ending?: boolean;
 }) {
   const [creds, setCreds] = useState<StoredProvisionPayload | null>(() => readProvisionPayload(interview.id));
-  const voice = useVoiceSession(interview.id, interview.turns, interview.durationSeconds);
+  const [initialElapsed] = useState(() => computeInitialElapsed(interview));
+  const voice = useVoiceSession(interview.id, interview.turns, initialElapsed);
+  const resumeInterview = useResumeInterview(interview.id);
 
   const startWithCreds = (payload: StoredProvisionPayload) => {
     clearProvisionPayload(interview.id);
@@ -32,7 +41,26 @@ export function VoicePrompt({
     void voice.connect(payload);
   };
 
-  const canConnectLocally = Boolean(creds) && voice.status === "idle";
+  const handleResume = async () => {
+    try {
+      const res = await resumeInterview.mutateAsync();
+      await voice.connect(
+        {
+          ephemeralToken: res.voiceSession.ephemeralToken,
+          model: res.voiceSession.model,
+          voiceName: res.voiceSession.voiceName,
+          wsTicket: res.wsTicket,
+          elapsedSec: res.interview.durationSeconds,
+        },
+        res.lastAckedSequenceNumber,
+      );
+    } catch {
+      // Error surfaced via resumeInterview.error
+    }
+  };
+
+  const needsResume = !creds && voice.status === "idle";
+  const canStartFresh = Boolean(creds) && voice.status === "idle";
 
   return (
     <div className="flex flex-col gap-5">
@@ -86,17 +114,22 @@ export function VoicePrompt({
           </p>
         )}
 
-        {voice.error && (
+        {(voice.error || resumeInterview.isError) && (
           <p role="alert" className="rounded-md border border-status-danger/50 bg-status-danger/10 px-3 py-2 text-[13px] text-white">
-            {voice.error}
+            {resumeInterview.error?.message ?? voice.error}
           </p>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {canConnectLocally ? (
+            {canStartFresh ? (
               <Button variant="primary" size="sm" onClick={() => startWithCreds(creds!)}>
                 <Mic aria-hidden className="size-4" /> Start voice session
+              </Button>
+            ) : needsResume ? (
+              <Button variant="primary" size="sm" disabled={resumeInterview.isPending} onClick={() => void handleResume()}>
+                <RotateCcw aria-hidden className="size-4" />
+                {resumeInterview.isPending ? "Reconnecting…" : "Resume voice session"}
               </Button>
             ) : (
               <Button

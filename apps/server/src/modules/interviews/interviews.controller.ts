@@ -1,4 +1,10 @@
-import type { InterviewDetail, InterviewSummary, ListInterviewsQuery, ProvisionInterviewResponse } from "@axentra/contracts";
+import type {
+  InterviewDetail,
+  InterviewSummary,
+  ListInterviewsQuery,
+  ProvisionInterviewResponse,
+  ResumeInterviewResponse,
+} from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -42,4 +48,13 @@ const end = catchAsync(async (req, res) => {
   });
 });
 
-export const interviewsController = { provision, list, get, end };
+const resume = catchAsync(async (req, res) => {
+  sendResponse<ResumeInterviewResponse>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Interview resumed",
+    data: await interviewsService.resume(req.user!.id, String(req.params.id)),
+  });
+});
+
+export const interviewsController = { provision, list, get, end, resume };

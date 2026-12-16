@@ -50,6 +50,7 @@ export type StoredProvisionPayload = {
   model: string;
   voiceName: string;
   wsTicket: string;
+  elapsedSec?: number;
 };
 
 export const stashProvisionPayload = (interviewId: string, payload: StoredProvisionPayload) => {

@@ -59,15 +59,30 @@ export function useVoiceSession(interviewId: string, initialTurns: InterviewTurn
   const [elapsedSec, setElapsedSec] = useState(initialElapsedSec);
   const [timeWarningSec, setTimeWarningSec] = useState<number | null>(null);
   const [waveform, setWaveform] = useState<number[]>(ZERO_WAVEFORM);
-  const [turns, setTurns] = useState<LiveTranscriptItem[]>(() =>
-    initialTurns.map((t) => ({
-      sequenceNumber: t.sequenceNumber,
-      speaker: t.speaker,
-      transcriptText: t.transcriptText,
-      startedOffsetMs: t.startedOffsetMs,
-      acked: true,
-    })),
-  );
+  const [turns, setTurns] = useState<LiveTranscriptItem[]>(() => {
+    const map = new Map<number, LiveTranscriptItem>();
+    for (const t of initialTurns) {
+      map.set(t.sequenceNumber, {
+        sequenceNumber: t.sequenceNumber,
+        speaker: t.speaker,
+        transcriptText: t.transcriptText,
+        startedOffsetMs: t.startedOffsetMs,
+        acked: true,
+      });
+    }
+    for (const b of loadBufferedTurns(interviewId)) {
+      if (!map.has(b.sequenceNumber)) {
+        map.set(b.sequenceNumber, {
+          sequenceNumber: b.sequenceNumber,
+          speaker: b.speaker,
+          transcriptText: b.transcriptText,
+          startedOffsetMs: b.startedOffsetMs,
+          acked: false,
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.sequenceNumber - b.sequenceNumber);
+  });
 
   const wsRef = useRef<WebSocket | null>(null);
   const liveRef = useRef<Session | null>(null);
@@ -186,6 +201,10 @@ export function useVoiceSession(interviewId: string, initialTurns: InterviewTurn
     async (creds: StoredProvisionPayload, lastAckedSeq?: number) => {
       if (lastAckedSeq !== undefined) {
         nextSeqRef.current = Math.max(nextSeqRef.current, lastAckedSeq + 1);
+      }
+      if (creds.elapsedSec !== undefined) {
+        elapsedRef.current = Math.max(elapsedRef.current, creds.elapsedSec);
+        setElapsedSec(elapsedRef.current);
       }
       setStatus("connecting");
       setError(null);

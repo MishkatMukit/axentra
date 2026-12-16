@@ -3,9 +3,10 @@ import type {
   InterviewDetail,
   InterviewSummary,
   ProvisionInterviewResponse,
+  ResumeInterviewResponse,
 } from "@axentra/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, apiRequest } from "@/lib/api";
+import { ApiError, api, apiRequest } from "@/lib/api";
 
 export const interviewKeys = {
   all: ["interviews"] as const,
@@ -52,6 +53,22 @@ export const useEndInterview = (id: string) => {
     onSuccess: (interview) => {
       queryClient.setQueryData(interviewKeys.detail(id), interview);
       return queryClient.invalidateQueries({ queryKey: interviewKeys.list() });
+    },
+  });
+};
+
+export const useResumeInterview = (id: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<ResumeInterviewResponse>(`/interviews/${id}/resume`, { method: "POST" }),
+    onSuccess: (res) => {
+      queryClient.setQueryData(interviewKeys.detail(id), res.interview);
+      return queryClient.invalidateQueries({ queryKey: interviewKeys.list() });
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        return queryClient.invalidateQueries({ queryKey: interviewKeys.detail(id) });
+      }
     },
   });
 };

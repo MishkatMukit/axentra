@@ -9,6 +9,7 @@ import type {
   ListInterviewsQuery,
   PageMeta,
   ProvisionInterviewResponse,
+  ResumeInterviewResponse,
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import config from "../../config/index.js";
@@ -156,4 +157,48 @@ const end = async (userId: string, id: string): Promise<InterviewDetail> => {
   return toInterviewDetail(res.row);
 };
 
-export const interviewsService = { provision, list, get, end };
+const resume = async (userId: string, id: string): Promise<ResumeInterviewResponse> => {
+  const res = await interviewsRepository.refreshForResume(userId, id);
+  if (res.kind === "NOT_FOUND") throw new AppError("Interview not found", httpStatus.NOT_FOUND);
+  if (res.kind === "EXPIRED") {
+    await publish("interview.completed", { userId, interviewId: id });
+    throw new AppError("Interview session timed out and is being evaluated", httpStatus.CONFLICT);
+  }
+  if (res.kind === "CONFLICT") {
+    throw new AppError("Interview can no longer be resumed", httpStatus.CONFLICT);
+  }
+
+  const row = res.row;
+  const [job, resumeHighlights] = await Promise.all([
+    row.jobApplicationId ? applicationsFacade.getPrepContext(userId, row.jobApplicationId) : Promise.resolve(null),
+    row.resumeVersionId ? resumesFacade.getResumeHighlights(userId, row.resumeVersionId) : Promise.resolve(null),
+  ]);
+
+  const systemInstruction = compileInterviewerInstruction({
+    persona: row.persona,
+    mode: row.mode,
+    difficulty: row.difficulty,
+    topic: row.topic,
+    targetDurationSec: row.targetDurationSec,
+    job,
+    resume: resumeHighlights,
+    priorTurns: row.turns.map((t) => ({ speaker: t.speaker, transcriptText: t.transcriptText })),
+  });
+
+  const credentials = await voiceSession.mintEphemeralSession({
+    systemInstruction,
+    voiceName: config.ai.gemini_voice_name,
+    maxDurationSec: Math.max(120, row.targetDurationSec - row.durationSeconds),
+  });
+  const ticket = await mintWsTicket(userId, row.id);
+  const lastAckedSequenceNumber = row.turns.reduce((max, t) => Math.max(max, t.sequenceNumber), 0);
+
+  return {
+    interview: toInterviewDetail(row),
+    voiceSession: credentials,
+    ...ticket,
+    lastAckedSequenceNumber,
+  };
+};
+
+export const interviewsService = { provision, list, get, end, resume };

@@ -12,3 +12,4 @@ interviewsRoutes.get("/", validate(ListInterviewsQuerySchema, "query"), intervie
 interviewsRoutes.post("/", idempotency, validate(CreateInterviewSchema), interviewsController.provision);
 interviewsRoutes.get("/:id", interviewsController.get);
 interviewsRoutes.post("/:id/end", interviewsController.end);
+interviewsRoutes.post("/:id/resume", interviewsController.resume);

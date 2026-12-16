@@ -207,4 +207,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
     expect(staleAfter.state).toBe("COMPLETED");
     expect(activeAfter.state).toBe("LIVE");
   });
+
+  it("resumes a LIVE interview within 90s with transcript prompt and rejects COMPLETED ones with 409", async () => {
+    const live = await prisma.mockInterview.create({
+      data: {
+        userId: aliceId,
+        mode: "TOPIC_BASED",
+        topic: "Redis Persistence",
+        voiceProvider: "GEMINI_LIVE",
+        state: "LIVE",
+        startedAt: new Date(Date.now() - 120_000),
+        lastHeartbeatAt: new Date(Date.now() - 15_000),
+        turns: {
+          create: [
+            { sequenceNumber: 1, speaker: "INTERVIEWER", transcriptText: "Compare RDB and AOF.", startedOffsetMs: 500 },
+            { sequenceNumber: 2, speaker: "CANDIDATE", transcriptText: "RDB takes snapshots while AOF logs writes.", startedOffsetMs: 5000 },
+          ],
+        },
+      },
+    });
+
+    vi.mocked(voiceSession.mintEphemeralSession).mockResolvedValue({
+      provider: "GEMINI_LIVE",
+      model: "gemini-4-live",
+      ephemeralToken: "auth_tokens/resumed_1",
+      expiresAt: "2030-01-01T00:00:00.000Z",
+      voiceName: "Puck",
+    });
+
+    const resumed = await authAs(aliceToken).post(`/interviews/${live.id}/resume`, {});
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.data.lastAckedSequenceNumber).toBe(2);
+    expect(resumed.body.data.voiceSession.ephemeralToken).toBe("auth_tokens/resumed_1");
+    expect(resumed.body.data.interview.durationSeconds).toBeGreaterThanOrEqual(119);
+    const resumePrompt = vi.mocked(voiceSession.mintEphemeralSession).mock.calls[0]![0].systemInstruction;
+    expect(resumePrompt).toContain("reconnected after a reload");
+    expect(resumePrompt).toContain("Compare RDB and AOF.");
+
+    // Completing it causes subsequent resume attempts to return 409
+    await authAs(aliceToken).post(`/interviews/${live.id}/end`, {});
+    expect((await authAs(aliceToken).post(`/interviews/${live.id}/resume`, {})).status).toBe(409);
+  });
 });

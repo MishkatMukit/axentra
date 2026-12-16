@@ -6,7 +6,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { AiUsageCard } from "@/features/analytics/ai-usage-card";
 import { analyticsKeys, useAiUsage, useReadiness, useSkillMasteries } from "@/features/analytics/api";
-import { buildAnalyticsCsv, formatShortDay } from "@/features/analytics/format";
+import { buildAnalyticsCsv, downloadCsv, formatShortDay } from "@/features/analytics/format";
 import { KpiStrip, type ReadinessSeriesKey } from "@/features/analytics/kpi-strip";
 import { ReadinessCard } from "@/features/analytics/readiness-card";
 import { WeakSpotsCard } from "@/features/analytics/weak-spots-card";
@@ -63,13 +63,7 @@ export default function DashboardPage() {
       skills: skills.data,
       aiUsage: aiUsage.data,
     });
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `axentra-analytics-${days}d.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`axentra-analytics-${days}d.csv`, csv);
   };
 
   const history = readiness.data?.history ?? [];

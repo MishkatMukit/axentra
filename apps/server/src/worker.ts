@@ -1,12 +1,28 @@
+import { Worker } from "bullmq";
 import { logger } from "./config/logger.js";
 import { prisma } from "./config/prisma.js";
 import { redis } from "./config/redis.js";
+import { handleFailure, type JobHandlers, runJob } from "./shared/jobs.js";
+import { QUEUES, type QueueName, workerConnection } from "./shared/queue.js";
 
-// Process 2 (spec section 2): consumes background queues. Queue workers are registered here from plan step 3.1.
-redis.once("ready", () => logger.info("worker ready (redis connected)"));
+// Process 2 (spec section 2). Each module's *.jobs.ts handlers are registered here as their steps land (from 3.3).
+const handlers: JobHandlers = {};
+
+const workers = (Object.keys(QUEUES) as QueueName[]).map((name) => {
+  const worker = new Worker(name, (job) => runJob(handlers, job, QUEUES[name].timeoutMs), {
+    connection: workerConnection(),
+    concurrency: QUEUES[name].concurrency,
+  });
+  worker.on("failed", (job, err) => void handleFailure(handlers, job, err));
+  worker.on("error", (err) => logger.warn({ err: err.message, queue: name }, "worker error"));
+  return worker;
+});
+
+redis.once("ready", () => logger.info({ queues: Object.keys(QUEUES) }, "worker ready (redis connected)"));
 
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received, stopping worker`);
+  await Promise.all(workers.map((w) => w.close()));
   redis.disconnect();
   await prisma.$disconnect();
   process.exit(0);

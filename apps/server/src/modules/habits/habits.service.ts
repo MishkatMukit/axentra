@@ -15,6 +15,7 @@ import {
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
+import { publish } from "../../shared/event-bus.js";
 import { profileFacade } from "../profile/index.js";
 import { type CheckInRow, type HabitRow, habitsRepository, type RollupRow } from "./habits.repository.js";
 import { DateTime } from "luxon";
@@ -93,7 +94,9 @@ const addCheckIn = async (userId: string, habitId: string, input: CreateCheckInI
     timeBlock: input.timeBlock,
     note: input.note,
   });
-  return { checkIn: toCheckIn(checkIn), rollup: toRollup(rollup) };
+  const result = { checkIn: toCheckIn(checkIn), rollup: toRollup(rollup) };
+  await publish("habit.day_updated", { userId, habitId, localDate: result.rollup.localDate });
+  return result;
 };
 
 const removeCheckIn = async (userId: string, habitId: string, checkInId: string): Promise<CheckInResult> => {
@@ -101,7 +104,9 @@ const removeCheckIn = async (userId: string, habitId: string, checkInId: string)
   if (!habit) throw notFound();
   const rollup = await habitsRepository.removeCheckIn(habit, checkInId);
   if (!rollup) throw new AppError("Check-in not found", httpStatus.NOT_FOUND);
-  return { checkIn: null, rollup: toRollup(rollup) };
+  const result = { checkIn: null, rollup: toRollup(rollup) };
+  await publish("habit.day_updated", { userId, habitId, localDate: result.rollup.localDate });
+  return result;
 };
 
 const today = async (userId: string, at = new Date()): Promise<Today> => {

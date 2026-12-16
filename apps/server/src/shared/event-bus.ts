@@ -1,0 +1,28 @@
+import { logger } from "../config/logger.js";
+import { requestContext } from "./middleware/requestId.js";
+import { getQueue, type QueueName } from "./queue.js";
+
+// Spec section 6 domain event catalog. Each event is added with the step that publishes it.
+export type DomainEvents = {
+  "habit.day_updated": { userId: string; habitId: string; localDate: string };
+};
+export type EventName = keyof DomainEvents;
+export type JobData<E extends EventName> = DomainEvents[E] & { requestId?: string };
+
+// Event -> consumer job. shortcut: null routes nowhere until the consumer exists (habit.day_updated -> analytics.recalc_readiness lands in M5).
+export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | null } = {
+  "habit.day_updated": null,
+};
+
+// Called after the DB write commits. The HTTP requestId rides in the job data so worker logs correlate (spec section 9).
+export const publish = async <E extends EventName>(event: E, payload: DomainEvents[E]): Promise<void> => {
+  const route = ROUTES[event];
+  if (!route) return;
+  const requestId = requestContext.getStore()?.requestId;
+  try {
+    await getQueue(route.queue).add(route.job, { ...payload, requestId });
+  } catch (err) {
+    // shortcut: no outbox, so an event is lost if Redis is down right after the commit; add a transactional outbox if lost jobs start to matter
+    logger.error({ err, event, requestId }, "event publish failed");
+  }
+};

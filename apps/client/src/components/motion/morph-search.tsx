@@ -114,7 +114,7 @@ export const MorphSearch = React.forwardRef<MorphSearchHandle, MorphSearchProps>
         ref={card}
         className={cn(
           "overflow-hidden rounded-[20px] border transition-colors duration-200",
-          lifted ? "border-ink-950/25 bg-surface shadow-lg" : "border-border bg-surface-muted/80",
+          lifted ? "border-ink-950/25 bg-surface" : "border-border bg-surface-muted/80",
         )}
       >
         <div className="flex h-10 items-center gap-2.5 px-3.5">

@@ -1,0 +1,59 @@
+# AGENTS.md
+
+Repository guidance for AI coding agents working in **Axentra** (monorepo for job application tracking, grounded resume tailoring, prep drills, voice mock interviews, habit tracking, and career readiness analytics).
+
+## Tech Stack & Workspace Layout
+
+- **Runtime:** Node.js `>=24` (see `.nvmrc`), npm workspaces, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`).
+- **`packages/contracts` (`@axentra/contracts`):** Shared Zod schemas and TypeScript DTOs used by server and client.
+- **`apps/server` (`@axentra/server`):** Express 5 REST API (`/api/v1/*`), BullMQ background worker, Prisma 7 (`postgresql`), `ioredis`, Passport (Google OAuth), `@google/genai`, `@react-pdf/renderer`, Cloudinary.
+- **`apps/client` (`@axentra/client`):** Next.js App Router (port 3000), React 19, Tailwind CSS v4, TanStack Query, React Hook Form + `@hookform/resolvers`, `motion`, `lucide-react`.
+
+## Common Commands
+
+Run from the repo root unless noted:
+
+```bash
+npm run dev          # Start API (4000), WORKER, and WEB (3000) concurrently
+npm run build        # Build @axentra/contracts first, then server and client
+npm run typecheck    # Typecheck all workspaces (uses TS "development" condition)
+npm run lint         # ESLint across the repo (module boundaries + jsx-a11y)
+npm test             # Run Vitest unit tests across all workspaces
+npm run db:migrate   # Run Prisma migrations in apps/server
+npm run db:generate  # Regenerate Prisma client in apps/server
+```
+
+- **Contracts build gotcha:** `typecheck`, `tsx`, and `vitest` resolve `@axentra/contracts` directly to `packages/contracts/src/*.ts` via the `"development"` export condition. Production `next build` and server `build` read `packages/contracts/dist/`, so rebuild contracts before building either app individually (root `npm run build` does this in order).
+- **Integration tests:** Server DB/Redis integration tests use `describe.skipIf(!process.env.TEST_DATABASE_URL)` and `describe.skipIf(!process.env.TEST_REDIS_URL)`, so `npm test` passes offline and in CI without live services. Set `TEST_DATABASE_URL` / `TEST_REDIS_URL` when verifying DB or BullMQ changes.
+
+## Server Architecture & Boundaries (`apps/server`)
+
+- **Three-process design:** `src/server.ts` serves HTTP (`src/app.ts`); `src/worker.ts` runs BullMQ workers across `ai-heavy`, `document-render`, `analytics-rollup`, and `maintenance` queues (`src/shared/queue.ts`).
+- **Module anatomy (`src/modules/<domain>/`):** `*.routes.ts`, `*.controller.ts`, `*.service.ts`, `*.repository.ts`, optional `*.jobs.ts`, and `index.ts` (public facade).
+- **Enforced ESLint boundaries (`eslint.config.mjs`):**
+  - Cross-module imports under `src/modules/**` **must** import from the target module's `index.ts` facade (never `../*/*.repository*`, `../*/*.service*`, or `../*/*.controller*`).
+  - Only `*.repository.ts` files (and `*.test.ts`) may import Prisma (`config/prisma`, `@prisma/client`, `generated/prisma`).
+- **ESM imports:** Server uses `"module": "NodeNext"`—use `.js` extensions on relative imports in `apps/server/src/`. In `packages/contracts/src/`, use `.ts` extensions (`rewriteRelativeImportExtensions` rewrites them on build).
+- **Prisma 7 (`7.10.1` exact pin):** Multi-file schemas live in `apps/server/prisma/schema/` across PostgreSQL schemas (`identity`, `profile`, `applications`, `resumes`, `habits`, `analytics`). Configured via `apps/server/prisma.config.ts` and `src/config/prisma.ts` (`@prisma/adapter-pg`). Generated client lives at `apps/server/src/generated/prisma/` (gitignored).
+- **Request/Response pipeline:**
+  - `validate(schema, "body" | "query")` (`src/shared/middleware/validate.ts`) validates with Zod; Express 5 makes `req.query` a getter, so never assign `req.query = ...` directly.
+  - Use `sendResponse` (`src/shared/utils/sendResponse.ts`) for success envelopes (`{ success, statusCode, message, data, meta }`) and throw `AppError` (`src/shared/errors.ts`) for operational errors handled by `globalErrorHandler`.
+  - Keep static route paths (e.g., `/funnel`, `/versions/:versionId`) registered above parameterized routes (`/:id`, `/:docId`).
+- **Async jobs & idempotency:**
+  - `publish()` (`src/shared/event-bus.ts`) routes domain events to BullMQ and propagates `requestId` via `AsyncLocalStorage` (`src/shared/middleware/requestId.ts`). Register new `*.jobs.ts` handlers in `src/worker.ts`.
+  - `idempotency` middleware (`src/shared/middleware/idempotency.ts`) requires an `Idempotency-Key` UUID header, mounts after `auth`, and fails closed (`503`) if Redis is unavailable.
+- **Ports & env config (`src/config/index.ts`, `src/infrastructure/`):** Env vars are Zod-validated at boot (see `apps/server/.env.example`). `GOOGLE_CLIENT_ID`/`SECRET`, `GEMINI_API_KEY`, and `CLOUDINARY_*` are optional at boot and return `503` when invoked without credentials.
+
+## Client Conventions (`apps/client`)
+
+- **Next.js rules:** `apps/client/AGENTS.md` (gitignored, generated by `next dev`) notes that this Next.js version has breaking changes; consult `apps/client/node_modules/next/dist/docs/` before writing Next.js APIs when needed.
+- **API & auth (`src/lib/api.ts`):** Access tokens stay in memory only; refresh tokens use HTTP-only cookies (`credentials: "include"`). Concurrent `401` retries share one in-flight `/auth/refresh` call to avoid tripping refresh-token reuse detection.
+- **Styling & accessibility (`src/app/globals.css`, `eslint.config.mjs`):**
+  - Use `@theme` tokens (`ink-950` `#13073f`, `ink-900` `#1a0653`, `mint-500` `#00bd9b`, `mint-400` `#01e1b1`, `mint-700` `#00806a`, semantic `--color-surface`/`text`/`border`/`status-*`) and fonts (`font-display` Outfit, `font-sans` Plus Jakarta Sans).
+  - Contrast: never put white text on `mint-500` (`#00bd9b`)—use `ink-950` text on mint fills, and use `mint-700` (`#00806a`) for mint text on white.
+  - All client files are linted against `eslint-plugin-jsx-a11y` recommended rules.
+  - `Providers` (`src/app/providers.tsx`) wraps the app in `MotionConfig reducedMotion="user"`—use `motion` (`motion/react`) for state-feedback animations rather than adding other animation runtimes.
+
+## Local Planning Docs
+
+- `plan.md`, `axentra_engineering_specification.md`, and `frontend-design.md` are gitignored local planning references. When present in the workspace, consult `plan.md` for milestone order, per-step Definition of Done, and scope discipline before starting new feature steps.

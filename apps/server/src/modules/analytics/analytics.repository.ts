@@ -1,5 +1,8 @@
 import { prisma } from "../../config/prisma.js";
 import { nextEwma } from "./ewma.js";
+import type { ReadinessCalculation } from "./readiness.js";
+
+const dateOnly = (d: string) => new Date(`${d}T00:00:00.000Z`);
 
 // Idempotent: existing slugs are left as they are
 const createSkillTags = (tags: { slug: string; displayName: string; category: string }[]) =>
@@ -53,9 +56,49 @@ const findWeakestSkills = (userId: string, limit: number) =>
     include: { skillTag: { select: { displayName: true } } },
   });
 
+const upsertReadinessSnapshot = (
+  userId: string,
+  snapshotDate: string,
+  data: ReadinessCalculation & { weakestSkills: string[] },
+) => {
+  const date = dateOnly(snapshotDate);
+  return prisma.readinessSnapshot.upsert({
+    where: { userId_snapshotDate: { userId, snapshotDate: date } },
+    create: { userId, snapshotDate: date, ...data },
+    update: data,
+  });
+};
+
+const deleteReadinessSnapshot = (userId: string, snapshotDate: string) =>
+  prisma.readinessSnapshot.deleteMany({
+    where: { userId, snapshotDate: dateOnly(snapshotDate) },
+  });
+
+const findLatestReadinessSnapshot = (userId: string) =>
+  prisma.readinessSnapshot.findFirst({
+    where: { userId },
+    orderBy: { snapshotDate: "desc" },
+  });
+
+const listReadinessSnapshots = (userId: string, sinceDate: string) =>
+  prisma.readinessSnapshot.findMany({
+    where: { userId, snapshotDate: { gte: dateOnly(sinceDate) } },
+    orderBy: { snapshotDate: "asc" },
+  });
+
+const listActiveUserIds = async () =>
+  (await prisma.user.findMany({ where: { isActive: true }, select: { id: true } })).map((u) => u.id);
+
+export type ReadinessSnapshotRow = Awaited<ReturnType<typeof upsertReadinessSnapshot>>;
+
 export const analyticsRepository = {
   createSkillTags,
   applyMasterySamples,
   listMasteries,
   findWeakestSkills,
+  upsertReadinessSnapshot,
+  deleteReadinessSnapshot,
+  findLatestReadinessSnapshot,
+  listReadinessSnapshots,
+  listActiveUserIds,
 };

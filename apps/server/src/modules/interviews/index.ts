@@ -12,4 +12,8 @@ export const interviewsFacade = {
       scores: breakdown.map((s) => ({ skillSlug: s.skillSlug, score: s.score })),
     };
   },
+  async getRecentScores(userId: string, since: Date): Promise<number[]> {
+    const rows = await interviewsRepository.findRecentScores(userId, since);
+    return rows.map((r) => r.overallScore);
+  },
 };

@@ -1,4 +1,4 @@
-import type { SkillMastery } from "@axentra/contracts";
+import type { ReadinessQuery, ReadinessResponse, SkillMastery } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -13,4 +13,14 @@ const listSkills = catchAsync(async (req, res) => {
   });
 });
 
-export const analyticsController = { listSkills };
+const getReadiness = catchAsync(async (req, res) => {
+  const query = req.query as unknown as ReadinessQuery;
+  sendResponse<ReadinessResponse>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Career readiness retrieved",
+    data: await analyticsService.getReadiness(req.user!.id, query),
+  });
+});
+
+export const analyticsController = { listSkills, getReadiness };

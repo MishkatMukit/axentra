@@ -7,6 +7,7 @@ import { prisma } from "../../config/prisma.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
 
 vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
+vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
 
 // Runs only with TEST_DATABASE_URL set. Users are created with this run's prefix and deleted (cascade) afterwards.
 describe.skipIf(!process.env.TEST_DATABASE_URL)("habit check-ins (integration)", () => {

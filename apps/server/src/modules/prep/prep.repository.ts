@@ -135,6 +135,17 @@ const failGrading = (userId: string, sessionId: string, errorMessage: string) =>
     data: { status: "FAILED", errorMessage: errorMessage.slice(0, 500) },
   });
 
+const findRecentScores = (userId: string, since: Date) =>
+  prisma.prepSession.findMany({
+    where: {
+      userId,
+      status: "GRADED",
+      overallScore: { not: null },
+      OR: [{ completedAt: { gte: since } }, { completedAt: null, createdAt: { gte: since } }],
+    },
+    select: { overallScore: true },
+  });
+
 export type PrepSessionDetailRow = NonNullable<Awaited<ReturnType<typeof findSessionDetail>>>;
 export type PrepSessionListRow = Awaited<ReturnType<typeof listSessions>>["rows"][number];
 
@@ -149,4 +160,5 @@ export const prepRepository = {
   submitSession,
   completeGrading,
   failGrading,
+  findRecentScores,
 };

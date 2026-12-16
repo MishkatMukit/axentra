@@ -1,17 +1,23 @@
+import RedisMock from "ioredis-mock";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { logger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
+import { publish } from "../../shared/event-bus.js";
 import { analyticsJobs } from "./analytics.jobs.js";
 import { analyticsFacade } from "./index.js";
+
+vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
+vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integration)", () => {
   const app = createApp();
   const prefix = `it-${randomUUID().slice(0, 8)}`;
   const updateMastery = analyticsJobs["analytics.update_mastery"]!;
+  const recalcReadiness = analyticsJobs["analytics.recalc_readiness"]!;
   let aliceId: string;
   let aliceToken: string;
   let bobToken: string;
@@ -70,6 +76,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integr
 
     await updateMastery.run({ userId: aliceId, sessionId: prep.id }, logger);
 
+    const lowRes = await request(app).get("/api/v1/analytics/readiness").set("Authorization", `Bearer ${aliceToken}`);
+    expect(lowRes.status).toBe(200);
+    expect(lowRes.body.data.current).toMatchObject({
+      interviewComponent: null,
+      prepComponent: 70,
+      habitComponent: null,
+      readinessScore: 70,
+      confidenceLevel: "LOW",
+    });
+
     const interview = await prisma.mockInterview.create({
       data: {
         userId: aliceId,
@@ -110,5 +126,80 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integr
 
     expect(await analyticsFacade.getWeakestSkillTags(aliceId, 2)).toEqual([`${prefix} Go`, `${prefix} PostgreSQL`]);
     expect((await request(app).get("/api/v1/analytics/skills").set("Authorization", `Bearer ${bobToken}`)).body.data).toEqual([]);
+
+    const mediumRes = await request(app).get("/api/v1/analytics/readiness").set("Authorization", `Bearer ${aliceToken}`);
+    expect(mediumRes.status).toBe(200);
+    expect(mediumRes.body.data.current).toMatchObject({
+      interviewComponent: 80,
+      prepComponent: 70,
+      habitComponent: null,
+      readinessScore: 76,
+      confidenceLevel: "MEDIUM",
+      weakestSkills: [`${prefix} Go`, `${prefix} PostgreSQL`, `${prefix} Redis`],
+    });
+
+    // Non-career habit must not pollute career readiness; career habit raises confidence to HIGH
+    const nonCareerHabit = await request(app)
+      .post("/api/v1/habits")
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .send({
+        name: "Stretch",
+        category: "HEALTH",
+        contributesToCareer: false,
+        trackingMode: "BINARY",
+        targetValue: 1,
+        scheduledWeekdays: [1, 2, 3, 4, 5, 6, 7],
+      });
+    expect(nonCareerHabit.status).toBe(201);
+    await request(app)
+      .post(`/api/v1/habits/${nonCareerHabit.body.data.id}/check-ins`)
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .set("Idempotency-Key", randomUUID())
+      .send({});
+
+    const careerHabit = await request(app)
+      .post("/api/v1/habits")
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .send({
+        name: "Solve SQL problem",
+        category: "CAREER",
+        contributesToCareer: true,
+        trackingMode: "BINARY",
+        targetValue: 1,
+        scheduledWeekdays: [1, 2, 3, 4, 5, 6, 7],
+      });
+    expect(careerHabit.status).toBe(201);
+    const checkInRes = await request(app)
+      .post(`/api/v1/habits/${careerHabit.body.data.id}/check-ins`)
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .set("Idempotency-Key", randomUUID())
+      .send({});
+    expect(checkInRes.status).toBe(201);
+    expect(publish).toHaveBeenCalledWith("habit.day_updated", {
+      userId: aliceId,
+      habitId: careerHabit.body.data.id,
+      localDate: checkInRes.body.data.rollup.localDate,
+    });
+
+    await recalcReadiness.run(
+      { userId: aliceId, habitId: careerHabit.body.data.id, localDate: checkInRes.body.data.rollup.localDate },
+      logger,
+    );
+
+    const highRes = await request(app).get("/api/v1/analytics/readiness?days=14").set("Authorization", `Bearer ${aliceToken}`);
+    expect(highRes.status).toBe(200);
+    // 0.45 * 80 + 0.30 * 70 + 0.25 * 100 = 82
+    expect(highRes.body.data.current).toMatchObject({
+      interviewComponent: 80,
+      prepComponent: 70,
+      habitComponent: 100,
+      readinessScore: 82,
+      confidenceLevel: "HIGH",
+    });
+    expect(highRes.body.data.history).toHaveLength(1);
+
+    const bobRes = await request(app).get("/api/v1/analytics/readiness").set("Authorization", `Bearer ${bobToken}`);
+    expect(bobRes.status).toBe(200);
+    expect(bobRes.body.data).toEqual({ current: null, history: [] });
   });
 });

@@ -25,9 +25,13 @@ const workers = (Object.keys(QUEUES) as QueueName[]).map((name) => {
 
 redis.once("ready", () => {
   logger.info({ queues: Object.keys(QUEUES) }, "worker ready (redis connected)");
-  void getQueue("maintenance")
+  const maintenance = getQueue("maintenance");
+  void maintenance
     .upsertJobScheduler("interviews-watchdog", { every: 60_000 }, { name: "interviews.watchdog", data: {} })
     .catch((err) => logger.warn({ err: (err as Error).message }, "failed to schedule interviews.watchdog"));
+  void maintenance
+    .upsertJobScheduler("analytics-nightly-readiness", { pattern: "0 2 * * *" }, { name: "analytics.nightly_readiness", data: {} })
+    .catch((err) => logger.warn({ err: (err as Error).message }, "failed to schedule analytics.nightly_readiness"));
 });
 
 const shutdown = async (signal: string) => {

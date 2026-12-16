@@ -6,6 +6,8 @@ import { requestContext } from "./middleware/requestId.js";
 import { closeQueues, workerConnection } from "./queue.js";
 
 // Needs a real Redis: BullMQ runs Lua scripts that ioredis-mock cannot
+const defaultHabitRoute = ROUTES["habit.day_updated"];
+
 describe.skipIf(!process.env.TEST_REDIS_URL)("event bus -> BullMQ -> worker", () => {
   const seen: unknown[] = [];
   const worker = new Worker("maintenance", (job) => runJob({ "test.echo": { run: async (data) => void seen.push(data) } }, job, 5000), {
@@ -14,7 +16,7 @@ describe.skipIf(!process.env.TEST_REDIS_URL)("event bus -> BullMQ -> worker", ()
   const events = new QueueEvents("maintenance", { connection: workerConnection() });
 
   afterAll(async () => {
-    ROUTES["habit.day_updated"] = null;
+    ROUTES["habit.day_updated"] = defaultHabitRoute;
     await Promise.all([worker.close(), events.close(), closeQueues()]);
   });
 

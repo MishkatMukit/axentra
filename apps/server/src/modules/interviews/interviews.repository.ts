@@ -304,6 +304,12 @@ const markForReEvaluation = (userId: string, id: string) =>
     return { kind: "OK" as const, row };
   });
 
+const findRecentScores = (userId: string, since: Date) =>
+  prisma.interviewEvaluation.findMany({
+    where: { interview: { userId, state: "EVALUATED" }, createdAt: { gte: since } },
+    select: { overallScore: true },
+  });
+
 export type InterviewDetailRow = NonNullable<Awaited<ReturnType<typeof findDetail>>>;
 export type InterviewListRow = Awaited<ReturnType<typeof listInterviews>>["rows"][number];
 
@@ -322,4 +328,5 @@ export const interviewsRepository = {
   closeStaleLive,
   refreshForResume,
   markForReEvaluation,
+  findRecentScores,
 };

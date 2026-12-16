@@ -27,7 +27,7 @@ export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | nul
   "prep.session_graded": { queue: "analytics-rollup", job: "analytics.update_mastery" },
   "interview.completed": { queue: "ai-heavy", job: "interviews.evaluate" },
   "interview.evaluated": { queue: "analytics-rollup", job: "analytics.update_mastery" },
-  "habit.day_updated": null,
+  "habit.day_updated": { queue: "analytics-rollup", job: "analytics.recalc_readiness" },
 };
 
 // Called after the DB write commits. The HTTP requestId rides in the job data so worker logs correlate (spec section 9).

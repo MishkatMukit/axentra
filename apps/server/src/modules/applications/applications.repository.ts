@@ -65,6 +65,12 @@ const update = async (userId: string, id: string, input: UpdateApplicationInput,
 const findJobDescription = (userId: string, id: string) =>
   prisma.jobApplication.findFirst({ where: owned(userId, id), select: { jobDescriptionRaw: true } });
 
+const findJobContext = (userId: string, id: string) =>
+  prisma.jobApplication.findFirst({
+    where: owned(userId, id),
+    select: { id: true, companyName: true, position: true, jobDescriptionRaw: true, parsedJdJson: true },
+  });
+
 // Saves only if the JD is unchanged since it was read, so a slow job cannot overwrite a newer parse
 const saveParsedJd = async (userId: string, id: string, parsedFrom: string, parsed: Prisma.InputJsonObject) => {
   const { count } = await prisma.jobApplication.updateMany({
@@ -107,6 +113,7 @@ export const applicationsRepository = {
   findById,
   update,
   findJobDescription,
+  findJobContext,
   saveParsedJd,
   softDelete,
   changeStatus,

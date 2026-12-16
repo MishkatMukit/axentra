@@ -84,6 +84,51 @@ export const ResumeVersionSchema = z.object({
 
 export const ResumeDownloadSchema = z.object({ url: z.url(), expiresAt: z.string() });
 
+export const TAILOR_STATUSES = ["PENDING", "COMPLETED", "FAILED"] as const;
+export const TailorStatusSchema = z.enum(TAILOR_STATUSES);
+
+export const CreateTailorRunSchema = z.object({
+  jobApplicationId: z.string().trim().min(1, "Application is required"),
+});
+
+export const TailorSummaryDiffSchema = z.object({
+  originalText: z.string(),
+  proposedText: z.string().trim().min(1).max(1500),
+  matchedJdKeywords: z.array(z.string()),
+  rationale: z.string(),
+});
+
+export const TailorBulletDiffSchema = z.object({
+  bulletId: StableId,
+  section: z.enum(["experience", "projects"]),
+  parentLabel: z.string(),
+  originalText: z.string(),
+  proposedText: required(500, "Proposed bullet"),
+  matchedJdKeywords: z.array(z.string()),
+  rationale: z.string(),
+});
+
+export const ProposedTailorDiffSchema = z.object({
+  summary: TailorSummaryDiffSchema.nullable(),
+  bullets: z.array(TailorBulletDiffSchema),
+});
+
+export const ResumeTailorRunSchema = z.object({
+  id: z.string(),
+  sourceVersionId: z.string(),
+  jobApplicationId: z.string(),
+  status: TailorStatusSchema,
+  extractedJdKeywords: z.array(z.string()),
+  missingKeywords: z.array(z.string()),
+  proposedDiff: ProposedTailorDiffSchema.nullable(),
+  estimatedAtsBefore: z.number().int().nullable(),
+  estimatedAtsAfter: z.number().int().nullable(),
+  resultingVersionId: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.string(),
+  completedAt: z.string().nullable(),
+});
+
 export type ResumeDownload = z.infer<typeof ResumeDownloadSchema>;
 export type ResumeJson = z.infer<typeof ResumeJsonSchema>;
 export type CreateResumeInput = z.infer<typeof CreateResumeSchema>;
@@ -92,3 +137,9 @@ export type ResumeVersionSummary = z.infer<typeof ResumeVersionSummarySchema>;
 export type ResumeDocument = z.infer<typeof ResumeDocumentSchema>;
 export type ResumeDocumentDetail = z.infer<typeof ResumeDocumentDetailSchema>;
 export type ResumeVersion = z.infer<typeof ResumeVersionSchema>;
+export type TailorStatus = z.infer<typeof TailorStatusSchema>;
+export type CreateTailorRunInput = z.infer<typeof CreateTailorRunSchema>;
+export type TailorSummaryDiff = z.infer<typeof TailorSummaryDiffSchema>;
+export type TailorBulletDiff = z.infer<typeof TailorBulletDiffSchema>;
+export type ProposedTailorDiff = z.infer<typeof ProposedTailorDiffSchema>;
+export type ResumeTailorRun = z.infer<typeof ResumeTailorRunSchema>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ResumeJsonSchema } from "./resumes.ts";
+import { CreateTailorRunSchema, ResumeJsonSchema } from "./resumes.ts";
 
 const cv = {
   basics: { fullName: "Ada", email: "", phone: "", location: "", links: [] },
@@ -25,5 +25,12 @@ describe("ResumeJsonSchema", () => {
   it("rejects malformed dates", () => {
     const bad = { ...cv, experience: [{ ...cv.experience[0], startDate: "Jan 2024" }] };
     expect(ResumeJsonSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("CreateTailorRunSchema", () => {
+  it("requires a non-empty jobApplicationId", () => {
+    expect(CreateTailorRunSchema.safeParse({ jobApplicationId: "app_123" }).success).toBe(true);
+    expect(CreateTailorRunSchema.safeParse({ jobApplicationId: "   " }).success).toBe(false);
   });
 });

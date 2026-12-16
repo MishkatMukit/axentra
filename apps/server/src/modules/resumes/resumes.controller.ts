@@ -1,4 +1,4 @@
-import type { ResumeDocument, ResumeDocumentDetail, ResumeDownload, ResumeVersion } from "@axentra/contracts";
+import type { ResumeDocument, ResumeDocumentDetail, ResumeDownload, ResumeTailorRun, ResumeVersion } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -59,4 +59,22 @@ const download = catchAsync(async (req, res) => {
   });
 });
 
-export const resumesController = { list, create, getDocument, getVersion, createVersion, download };
+const requestTailor = catchAsync(async (req, res) => {
+  sendResponse<ResumeTailorRun>(res, {
+    success: true,
+    statusCode: httpStatus.ACCEPTED,
+    message: "Resume tailoring queued",
+    data: await resumesService.requestTailor(req.user!.id, String(req.params.versionId), req.body.jobApplicationId),
+  });
+});
+
+const getTailorRun = catchAsync(async (req, res) => {
+  sendResponse<ResumeTailorRun>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Tailor run retrieved",
+    data: await resumesService.getTailorRun(req.user!.id, String(req.params.runId)),
+  });
+});
+
+export const resumesController = { list, create, getDocument, getVersion, createVersion, download, requestTailor, getTailorRun };

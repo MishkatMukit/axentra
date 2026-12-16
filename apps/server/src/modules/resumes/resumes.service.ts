@@ -1,8 +1,10 @@
 import type {
+  ProposedTailorDiff,
   ResumeDocument,
   ResumeDocumentDetail,
   ResumeDownload,
   ResumeJson,
+  ResumeTailorRun,
   ResumeVersion,
   ResumeVersionSummary,
 } from "@axentra/contracts";
@@ -10,7 +12,8 @@ import httpStatus from "http-status";
 import { storage } from "../../infrastructure/storage/index.js";
 import { AppError } from "../../shared/errors.js";
 import { publish } from "../../shared/event-bus.js";
-import { type ResumeDocumentRow, type ResumeVersionRow, resumesRepository } from "./resumes.repository.js";
+import { applicationsFacade } from "../applications/index.js";
+import { type ResumeDocumentRow, type ResumeTailorRunRow, type ResumeVersionRow, resumesRepository } from "./resumes.repository.js";
 
 const toSummary = (v: { id: string; versionNumber: number; createdAt: Date }): ResumeVersionSummary => ({
   id: v.id,
@@ -33,6 +36,22 @@ const toVersion = (row: ResumeVersionRow): ResumeVersion => ({
   documentId: row.documentId,
   structuredJson: row.structuredJson as ResumeJson,
   pdfReady: Boolean(row.pdfObjectKey),
+});
+
+const toTailorRun = (row: ResumeTailorRunRow): ResumeTailorRun => ({
+  id: row.id,
+  sourceVersionId: row.sourceVersionId,
+  jobApplicationId: row.jobApplicationId,
+  status: row.status,
+  extractedJdKeywords: row.extractedJdKeywords,
+  missingKeywords: row.missingKeywords,
+  proposedDiff: (row.proposedDiffJson as ProposedTailorDiff | null) ?? null,
+  estimatedAtsBefore: row.estimatedAtsBefore,
+  estimatedAtsAfter: row.estimatedAtsAfter,
+  resultingVersionId: row.resultingVersionId,
+  errorMessage: row.errorMessage,
+  createdAt: row.createdAt.toISOString(),
+  completedAt: row.completedAt?.toISOString() ?? null,
 });
 
 const docNotFound = () => new AppError("Resume not found", httpStatus.NOT_FOUND);
@@ -78,4 +97,23 @@ const download = async (userId: string, versionId: string): Promise<ResumeDownlo
   return { url, expiresAt: expiresAt.toISOString() };
 };
 
-export const resumesService = { list, create, getDocument, getVersion, createVersion, download };
+const requestTailor = async (userId: string, versionId: string, jobApplicationId: string): Promise<ResumeTailorRun> => {
+  const version = await resumesRepository.findVersion(userId, versionId);
+  if (!version) throw new AppError("Resume version not found", httpStatus.NOT_FOUND);
+  const app = await applicationsFacade.getJobContext(userId, jobApplicationId);
+  if (!app) throw new AppError("Application not found", httpStatus.NOT_FOUND);
+  if (!app.parsedJd && !app.jobDescriptionRaw) {
+    throw new AppError("Add a job description to this application before tailoring", httpStatus.BAD_REQUEST);
+  }
+  const run = await resumesRepository.createTailorRun(userId, versionId, jobApplicationId);
+  await publish("resume.tailor_requested", { userId, runId: run.id });
+  return toTailorRun(run);
+};
+
+const getTailorRun = async (userId: string, runId: string): Promise<ResumeTailorRun> => {
+  const row = await resumesRepository.findTailorRun(userId, runId);
+  if (!row) throw new AppError("Tailor run not found", httpStatus.NOT_FOUND);
+  return toTailorRun(row);
+};
+
+export const resumesService = { list, create, getDocument, getVersion, createVersion, download, requestTailor, getTailorRun };

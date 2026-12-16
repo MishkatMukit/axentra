@@ -1,8 +1,16 @@
-// resumes schema (spec section 4). ResumeTailorRun lands with tailoring (3.6).
+// resumes schema (spec section 4).
 
 enum ResumeKind {
   MASTER
   TAILORED
+
+  @@schema("resumes")
+}
+
+enum TailorStatus {
+  PENDING
+  COMPLETED
+  FAILED
 
   @@schema("resumes")
 }
@@ -40,7 +48,30 @@ model ResumeVersion {
   createdAt       DateTime       @default(now())
 
   applications JobApplication[]
+  tailorRuns   ResumeTailorRun[]
 
   @@unique([documentId, versionNumber])
+  @@schema("resumes")
+}
+
+model ResumeTailorRun {
+  id                  String        @id @default(cuid())
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceVersionId     String
+  sourceVersion       ResumeVersion @relation(fields: [sourceVersionId], references: [id], onDelete: Cascade)
+  jobApplicationId    String
+  status              TailorStatus  @default(PENDING)
+  extractedJdKeywords String[]
+  missingKeywords     String[]
+  proposedDiffJson    Json?
+  estimatedAtsBefore  Int?
+  estimatedAtsAfter   Int?
+  resultingVersionId  String?
+  errorMessage        String?
+  createdAt           DateTime      @default(now())
+  completedAt         DateTime?
+
+  @@index([userId, jobApplicationId])
   @@schema("resumes")
 }

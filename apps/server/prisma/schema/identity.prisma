@@ -27,10 +27,11 @@ model User {
   refreshTokens RefreshToken[]
 
   // Ownership back-relations (spec section 4) are added as each module's models land
-  jobApplications JobApplication[]
-  habits          Habit[]
-  resumeDocuments ResumeDocument[]
-  aiExecutionLogs AiExecutionLog[]
+  jobApplications  JobApplication[]
+  habits           Habit[]
+  resumeDocuments  ResumeDocument[]
+  resumeTailorRuns ResumeTailorRun[]
+  aiExecutionLogs  AiExecutionLog[]
 
   @@index([authProvider])
   @@schema("identity")

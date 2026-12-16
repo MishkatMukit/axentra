@@ -1,4 +1,4 @@
-import type { ResumeJson } from "@axentra/contracts";
+import type { ProposedTailorDiff, ResumeJson } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
@@ -38,7 +38,63 @@ const createVersion = (userId: string, documentId: string, structuredJson: Resum
 const setPdfKey = (id: string, pdfObjectKey: string) =>
   prisma.resumeVersion.updateMany({ where: { id, pdfObjectKey: null }, data: { pdfObjectKey } });
 
+const createTailorRun = (userId: string, sourceVersionId: string, jobApplicationId: string) =>
+  prisma.resumeTailorRun.create({ data: { userId, sourceVersionId, jobApplicationId } });
+
+const findTailorRun = (userId: string, id: string) =>
+  prisma.resumeTailorRun.findFirst({ where: { id, userId } });
+
+const findTailorRunWithSource = (userId: string, id: string) =>
+  prisma.resumeTailorRun.findFirst({
+    where: { id, userId },
+    include: { sourceVersion: { select: { structuredJson: true } } },
+  });
+
+const completeTailorRun = (
+  userId: string,
+  id: string,
+  result: {
+    extractedJdKeywords: string[];
+    missingKeywords: string[];
+    proposedDiff: ProposedTailorDiff;
+    estimatedAtsBefore: number;
+    estimatedAtsAfter: number;
+  },
+) =>
+  prisma.resumeTailorRun.updateMany({
+    where: { id, userId, status: "PENDING" },
+    data: {
+      status: "COMPLETED",
+      extractedJdKeywords: result.extractedJdKeywords,
+      missingKeywords: result.missingKeywords,
+      proposedDiffJson: result.proposedDiff as unknown as Prisma.InputJsonObject,
+      estimatedAtsBefore: result.estimatedAtsBefore,
+      estimatedAtsAfter: result.estimatedAtsAfter,
+      errorMessage: null,
+      completedAt: new Date(),
+    },
+  });
+
+const failTailorRun = (userId: string, id: string, errorMessage: string) =>
+  prisma.resumeTailorRun.updateMany({
+    where: { id, userId, status: "PENDING" },
+    data: { status: "FAILED", errorMessage: errorMessage.slice(0, 500), completedAt: new Date() },
+  });
+
 export type ResumeDocumentRow = Awaited<ReturnType<typeof findDocument>> & {};
 export type ResumeVersionRow = Awaited<ReturnType<typeof findVersion>> & {};
+export type ResumeTailorRunRow = Awaited<ReturnType<typeof createTailorRun>>;
 
-export const resumesRepository = { listDocuments, createDocument, findDocument, findVersion, createVersion, setPdfKey };
+export const resumesRepository = {
+  listDocuments,
+  createDocument,
+  findDocument,
+  findVersion,
+  createVersion,
+  setPdfKey,
+  createTailorRun,
+  findTailorRun,
+  findTailorRunWithSource,
+  completeTailorRun,
+  failTailorRun,
+};

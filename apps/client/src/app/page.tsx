@@ -1,5 +1,6 @@
 import { HealthResponseSchema } from "@axentra/contracts";
 import Image from "next/image";
+import Link from "next/link";
 
 // Always render per request so the status reflects the API right now
 export const dynamic = "force-dynamic";
@@ -38,6 +39,12 @@ export default async function Home() {
         />
         API: {status}
       </p>
+      <Link
+        href="/sign-in"
+        className="inline-flex h-10 items-center rounded-md bg-mint-500 px-4 text-[15px] font-medium text-ink-950 hover:bg-mint-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-950"
+      >
+        Sign in
+      </Link>
     </main>
   );
 }

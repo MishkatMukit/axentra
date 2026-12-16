@@ -1,5 +1,7 @@
 import cookieParser from "cookie-parser";
+import cors from "cors";
 import express from "express";
+import config from "./config/index.js";
 import { healthRoutes } from "./modules/health/health.routes.js";
 import { identityRoutes } from "./modules/identity/identity.routes.js";
 import { globalErrorHandler } from "./shared/middleware/globalErrorHandler.js";
@@ -10,6 +12,8 @@ export const createApp = () => {
   const app = express();
 
   app.use(requestId);
+  // Credentials so the browser sends the refresh cookie from the client origin
+  app.use(cors({ origin: config.cors_origin, credentials: true }));
   app.use(express.json());
   app.use(cookieParser());
 

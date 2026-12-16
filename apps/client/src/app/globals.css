@@ -16,6 +16,14 @@
   --color-text-muted: #5b5672;
   --color-border: #e4e2ec;
 
+  /* Status tokens (frontend-design.md section 2), shared by Kanban, habit matrix and charts.
+     Each passes 4.5:1 as text on white. */
+  --color-status-danger: #b42318;
+  --color-status-warning: #93370d;
+  --color-status-info: #3538cd;
+  --color-status-neutral: #5b5672;
+  --color-status-success: #00806a;
+
   --font-display: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 

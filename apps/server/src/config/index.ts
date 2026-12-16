@@ -3,6 +3,7 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
+  CORS_ORIGIN: z.url().default("http://localhost:3000"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
@@ -18,6 +19,7 @@ if (!parsed.success) {
 const config = {
   node_env: parsed.data.NODE_ENV,
   port: parsed.data.PORT,
+  cors_origin: parsed.data.CORS_ORIGIN,
   database_url: parsed.data.DATABASE_URL,
   jwt_access_secret: parsed.data.JWT_ACCESS_SECRET,
   redis_url: parsed.data.REDIS_URL,

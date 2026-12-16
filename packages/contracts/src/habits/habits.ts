@@ -72,3 +72,37 @@ export type DayStatus = z.infer<typeof DayStatusSchema>;
 export type CreateHabitInput = z.output<typeof CreateHabitSchema>;
 export type UpdateHabitInput = z.infer<typeof UpdateHabitSchema>;
 export type Habit = z.infer<typeof HabitSchema>;
+
+// valueDelta applies to COUNT / DURATION_MINUTES; timeBlock is required for TIME_BLOCKS (checked against the habit)
+export const CreateCheckInSchema = z.object({
+  valueDelta: z.number().int().min(1).max(1440).default(1),
+  timeBlock: TimeBlockSchema.optional(),
+  note: z.string().trim().max(280).optional(),
+});
+
+export const CheckInSchema = z.object({
+  id: z.string(),
+  habitId: z.string(),
+  localDate: z.string(),
+  occurredAt: z.string(),
+  valueDelta: z.number(),
+  timeBlock: TimeBlockSchema.nullable(),
+  note: z.string().nullable(),
+});
+
+export const RollupSchema = z.object({
+  habitId: z.string(),
+  localDate: z.string(),
+  achievedValue: z.number(),
+  targetValueSnapshot: z.number(),
+  completedTimeBlocks: z.array(TimeBlockSchema),
+  completionRatio: z.number(),
+  status: DayStatusSchema,
+});
+
+export const CheckInResultSchema = z.object({ checkIn: CheckInSchema.nullable(), rollup: RollupSchema });
+
+export type CreateCheckInInput = z.infer<typeof CreateCheckInSchema>;
+export type CheckIn = z.infer<typeof CheckInSchema>;
+export type Rollup = z.infer<typeof RollupSchema>;
+export type CheckInResult = z.infer<typeof CheckInResultSchema>;

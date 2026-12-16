@@ -1,7 +1,19 @@
-import { CreateHabitSchema, type CreateHabitInput, type Habit, type TimeBlock, type UpdateHabitInput } from "@axentra/contracts";
+import {
+  type CheckIn,
+  type CheckInResult,
+  type CreateCheckInInput,
+  CreateHabitSchema,
+  type CreateHabitInput,
+  type Habit,
+  type Rollup,
+  type TimeBlock,
+  type UpdateHabitInput,
+} from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
-import { type HabitRow, habitsRepository } from "./habits.repository.js";
+import { profileFacade } from "../profile/index.js";
+import { type CheckInRow, type HabitRow, habitsRepository, type RollupRow } from "./habits.repository.js";
+import { resolveLocalDate } from "./localDate.js";
 
 const notFound = () => new AppError("Habit not found", httpStatus.NOT_FOUND);
 
@@ -20,6 +32,31 @@ export const toHabit = (row: HabitRow): Habit => ({
   createdAt: row.createdAt.toISOString(),
 });
 
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+
+const toCheckIn = (row: CheckInRow): CheckIn => ({
+  id: row.id,
+  habitId: row.habitId,
+  localDate: isoDate(row.localDate),
+  occurredAt: row.occurredAt.toISOString(),
+  valueDelta: row.valueDelta,
+  timeBlock: row.timeBlock as TimeBlock | null,
+  note: row.note,
+});
+
+export const toRollup = (row: RollupRow): Rollup => ({
+  habitId: row.habitId,
+  localDate: isoDate(row.localDate),
+  achievedValue: row.achievedValue,
+  targetValueSnapshot: row.targetValueSnapshot,
+  completedTimeBlocks: row.completedTimeBlocks as TimeBlock[],
+  completionRatio: row.completionRatio,
+  status: row.status,
+});
+
+// The habit day "now" belongs to, from the user's timezone and cutoff (via the profile facade)
+const localDateFor = async (userId: string, at: Date) => resolveLocalDate(at, await profileFacade.getSchedulePreferences(userId));
+
 const create = async (userId: string, input: CreateHabitInput): Promise<Habit> => toHabit(await habitsRepository.create(userId, input));
 
 const list = async (userId: string): Promise<Habit[]> => (await habitsRepository.listActive(userId)).map(toHabit);
@@ -37,4 +74,28 @@ const archive = async (userId: string, id: string): Promise<void> => {
   if (!(await habitsRepository.archive(userId, id))) throw notFound();
 };
 
-export const habitsService = { create, list, update, archive };
+const addCheckIn = async (userId: string, habitId: string, input: CreateCheckInInput, at = new Date()): Promise<CheckInResult> => {
+  const habit = await habitsRepository.findOwned(userId, habitId);
+  if (!habit) throw notFound();
+  if (habit.trackingMode === "TIME_BLOCKS" && !input.timeBlock) {
+    throw new AppError("timeBlock: A time block is required for this habit", httpStatus.BAD_REQUEST);
+  }
+  const { checkIn, rollup } = await habitsRepository.addCheckIn(habit, {
+    localDate: await localDateFor(userId, at),
+    // A binary habit is either done or not: each check-in counts once
+    valueDelta: habit.trackingMode === "BINARY" || habit.trackingMode === "TIME_BLOCKS" ? 1 : input.valueDelta,
+    timeBlock: input.timeBlock,
+    note: input.note,
+  });
+  return { checkIn: toCheckIn(checkIn), rollup: toRollup(rollup) };
+};
+
+const removeCheckIn = async (userId: string, habitId: string, checkInId: string): Promise<CheckInResult> => {
+  const habit = await habitsRepository.findOwned(userId, habitId);
+  if (!habit) throw notFound();
+  const rollup = await habitsRepository.removeCheckIn(habit, checkInId);
+  if (!rollup) throw new AppError("Check-in not found", httpStatus.NOT_FOUND);
+  return { checkIn: null, rollup: toRollup(rollup) };
+};
+
+export const habitsService = { create, list, update, archive, addCheckIn, removeCheckIn, localDateFor };

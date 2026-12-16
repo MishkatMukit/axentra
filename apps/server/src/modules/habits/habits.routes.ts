@@ -1,6 +1,7 @@
-import { CreateHabitSchema, UpdateHabitSchema } from "@axentra/contracts";
+import { CreateCheckInSchema, CreateHabitSchema, UpdateHabitSchema } from "@axentra/contracts";
 import { Router } from "express";
 import { auth } from "../../shared/middleware/auth.js";
+import { idempotency } from "../../shared/middleware/idempotency.js";
 import { validate } from "../../shared/middleware/validate.js";
 import { habitsController } from "./habits.controller.js";
 
@@ -12,3 +13,5 @@ habitsRoutes.post("/", validate(CreateHabitSchema), habitsController.create);
 // Static segments (/today, /matrix) must stay above the /:id routes (spec section 7)
 habitsRoutes.patch("/:id", validate(UpdateHabitSchema), habitsController.update);
 habitsRoutes.delete("/:id", habitsController.archive);
+habitsRoutes.post("/:id/check-ins", idempotency, validate(CreateCheckInSchema), habitsController.addCheckIn);
+habitsRoutes.delete("/:id/check-ins/:checkInId", habitsController.removeCheckIn);

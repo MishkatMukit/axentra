@@ -1,5 +1,7 @@
 import type { CreateHabitInput } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
+import { computeCompletion } from "./rollup.js";
 
 const owned = (userId: string, id: string) => ({ id, userId, isArchived: false });
 
@@ -21,6 +23,59 @@ const archive = async (userId: string, id: string) => {
   return count === 1;
 };
 
+const dateOnly = (d: string) => new Date(`${d}T00:00:00.000Z`);
+
+type HabitForRollup = { id: string; userId: string; trackingMode: CreateHabitInput["trackingMode"]; targetValue: number; targetTimeBlocks: string[] };
+
+// Recomputes (habitId, localDate) from that day's check-ins. targetValueSnapshot is set only when the
+// day's rollup is first created, so later target edits never rewrite past days (spec section 5.6).
+const recomputeDay = async (tx: Prisma.TransactionClient, habit: HabitForRollup, localDate: Date) => {
+  const checkIns = await tx.habitCheckIn.findMany({ where: { habitId: habit.id, localDate }, select: { valueDelta: true, timeBlock: true } });
+  const achievedValue = checkIns.reduce((sum, c) => sum + c.valueDelta, 0);
+  const completedTimeBlocks = [...new Set(checkIns.flatMap((c) => (c.timeBlock ? [c.timeBlock] : [])))];
+
+  const existing = await tx.habitDailyRollup.findUnique({ where: { habitId_localDate: { habitId: habit.id, localDate } } });
+  const targetValueSnapshot = existing?.targetValueSnapshot ?? habit.targetValue;
+  const completion = computeCompletion({ trackingMode: habit.trackingMode, achievedValue, targetValueSnapshot, completedTimeBlocks, targetTimeBlocks: habit.targetTimeBlocks });
+  const values = { achievedValue, completedTimeBlocks, ...completion };
+
+  return tx.habitDailyRollup.upsert({
+    where: { habitId_localDate: { habitId: habit.id, localDate } },
+    create: { habitId: habit.id, userId: habit.userId, localDate, targetValueSnapshot, ...values },
+    update: values,
+  });
+};
+
+// Serializes writes per habit so two concurrent check-ins can't both sum before seeing each other
+const lockHabit = (tx: Prisma.TransactionClient, habitId: string) =>
+  tx.$queryRaw`SELECT id FROM habits."Habit" WHERE id = ${habitId} FOR UPDATE`;
+
+const addCheckIn = (
+  habit: HabitForRollup,
+  data: { localDate: string; valueDelta: number; timeBlock?: string; note?: string },
+) =>
+  prisma.$transaction(async (tx) => {
+    await lockHabit(tx, habit.id);
+    const localDate = dateOnly(data.localDate);
+    const checkIn = await tx.habitCheckIn.create({
+      data: { habitId: habit.id, userId: habit.userId, localDate, valueDelta: data.valueDelta, timeBlock: data.timeBlock, note: data.note },
+    });
+    return { checkIn, rollup: await recomputeDay(tx, habit, localDate) };
+  });
+
+// Returns null when the check-in does not exist for this habit and user
+const removeCheckIn = (habit: HabitForRollup, checkInId: string) =>
+  prisma.$transaction(async (tx) => {
+    await lockHabit(tx, habit.id);
+    const checkIn = await tx.habitCheckIn.findFirst({ where: { id: checkInId, habitId: habit.id, userId: habit.userId } });
+    if (!checkIn) return null;
+    await tx.habitCheckIn.delete({ where: { id: checkIn.id } });
+    return recomputeDay(tx, habit, checkIn.localDate);
+  });
+
 export type HabitRow = Awaited<ReturnType<typeof create>>;
 
-export const habitsRepository = { create, listActive, findOwned, update, archive };
+export type CheckInRow = Awaited<ReturnType<typeof addCheckIn>>["checkIn"];
+export type RollupRow = Awaited<ReturnType<typeof addCheckIn>>["rollup"];
+
+export const habitsRepository = { create, listActive, findOwned, update, archive, addCheckIn, removeCheckIn };

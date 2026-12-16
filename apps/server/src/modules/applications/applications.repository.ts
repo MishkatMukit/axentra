@@ -76,7 +76,13 @@ const changeStatus = (userId: string, id: string, toStatus: JobStatus, note?: st
     return true;
   });
 
+const funnelData = (userId: string) =>
+  prisma.jobApplication.findMany({
+    where: owned(userId),
+    select: { status: true, statusHistory: { select: { toStatus: true, changedAt: true }, orderBy: { changedAt: "asc" } } },
+  });
+
 export type ApplicationRow = Awaited<ReturnType<typeof create>>;
 export type ApplicationDetailRow = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
-export const applicationsRepository = { create, list, findById, update, softDelete, changeStatus };
+export const applicationsRepository = { create, list, findById, update, softDelete, changeStatus, funnelData };

@@ -1,4 +1,4 @@
-import type { Application, ApplicationDetail, ListApplicationsQuery } from "@axentra/contracts";
+import type { Application, ApplicationDetail, Funnel, ListApplicationsQuery } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -45,9 +45,18 @@ const changeStatus = catchAsync(async (req, res) => {
   });
 });
 
+const funnel = catchAsync(async (req, res) => {
+  sendResponse<Funnel>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Funnel computed",
+    data: await applicationsService.funnel(req.user!.id),
+  });
+});
+
 const remove = catchAsync(async (req, res) => {
   await applicationsService.remove(req.user!.id, String(req.params.id));
   res.status(httpStatus.NO_CONTENT).end();
 });
 
-export const applicationsController = { create, list, get, update, changeStatus, remove };
+export const applicationsController = { create, list, get, update, changeStatus, remove, funnel };

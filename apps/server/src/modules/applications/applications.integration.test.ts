@@ -127,6 +127,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("applications (integration)", ()
     expect(row?.statusHistory).toHaveLength(1);
   });
 
+  it("serves /funnel (not captured by /:id) from the owner's history", async () => {
+    const res = await asUser(bob).get("/funnel");
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ total: 1, stageCounts: { APPLIED: 1 }, conversion: { appliedToScreening: 0 } });
+  });
+
   it("does not let PATCH change the status", async () => {
     const { body } = await asUser(alice).post("/", { ...base, companyName: "Umbrella" });
     const res = await asUser(alice).patch(`/${body.data.id}`, { status: "OFFER" });

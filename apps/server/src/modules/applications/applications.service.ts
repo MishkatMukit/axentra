@@ -2,6 +2,7 @@ import type {
   Application,
   ApplicationDetail,
   CreateApplicationInput,
+  Funnel,
   ListApplicationsQuery,
   PageMeta,
   ParsedJd,
@@ -10,6 +11,7 @@ import type {
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
+import { computeFunnel } from "./funnel.js";
 import { type ApplicationDetailRow, type ApplicationRow, applicationsRepository } from "./applications.repository.js";
 
 const notFound = () => new AppError("Application not found", httpStatus.NOT_FOUND);
@@ -71,8 +73,11 @@ const changeStatus = async (userId: string, id: string, { status, note }: Update
   return getDetail(userId, id);
 };
 
+const funnel = async (userId: string): Promise<Funnel> =>
+  computeFunnel((await applicationsRepository.funnelData(userId)).map((a) => ({ status: a.status, history: a.statusHistory })));
+
 const remove = async (userId: string, id: string): Promise<void> => {
   if (!(await applicationsRepository.softDelete(userId, id))) throw notFound();
 };
 
-export const applicationsService = { create, list, getDetail, update, changeStatus, remove };
+export const applicationsService = { create, list, getDetail, update, changeStatus, remove, funnel };

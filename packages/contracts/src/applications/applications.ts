@@ -105,3 +105,19 @@ export type ListApplicationsQuery = z.infer<typeof ListApplicationsQuerySchema>;
 export type ParsedJd = z.infer<typeof ParsedJdSchema>;
 export type Application = z.infer<typeof ApplicationSchema>;
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;
+
+export const FunnelSchema = z.object({
+  total: z.number(),
+  stageCounts: z.record(JobStatusSchema, z.number()),
+  // Share (0-1) of applications that reached the first stage and went on to reach the second; null when none reached the first
+  conversion: z.object({
+    appliedToScreening: z.number().nullable(),
+    screeningToTechnical: z.number().nullable(),
+    technicalToOffer: z.number().nullable(),
+  }),
+  // Median days spent in a status before leaving it (completed stays only)
+  medianDaysInStage: z.partialRecord(JobStatusSchema, z.number()),
+  ghosted: z.number(),
+});
+
+export type Funnel = z.infer<typeof FunnelSchema>;

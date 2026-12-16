@@ -14,7 +14,8 @@ export const applicationsRoutes = Router();
 applicationsRoutes.use(auth);
 applicationsRoutes.get("/", validate(ListApplicationsQuerySchema, "query"), applicationsController.list);
 applicationsRoutes.post("/", validate(CreateApplicationSchema), applicationsController.create);
-// Static segments (e.g. /funnel) must be registered above this line (spec section 7)
+// Static segments must stay above the /:id routes (spec section 7)
+applicationsRoutes.get("/funnel", applicationsController.funnel);
 applicationsRoutes.get("/:id", applicationsController.get);
 applicationsRoutes.patch("/:id", validate(UpdateApplicationSchema), applicationsController.update);
 applicationsRoutes.delete("/:id", applicationsController.remove);

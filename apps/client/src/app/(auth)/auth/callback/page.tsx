@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -14,16 +15,16 @@ function CallbackStatus() {
   if (error || status === "anonymous") {
     return (
       <div role="alert" className="flex flex-col gap-3">
-        <h1 className="font-display text-xl font-semibold">Google sign-in did not finish</h1>
-        <p className="text-[15px] text-text-muted">{error ?? "Your session could not be started."}</p>
-        <Link href="/sign-in" className="text-[13px] font-medium text-mint-700 underline-offset-2 hover:underline">
+        <h1 className="font-display text-xl font-semibold text-ink-950">Google sign-in did not finish</h1>
+        <p className="text-[14px] text-text-muted">{error ?? "Your session could not be started."}</p>
+        <Link href="/sign-in" className="text-[13px] font-semibold text-mint-700 underline-offset-2 hover:underline">
           Back to sign in
         </Link>
       </div>
     );
   }
   return (
-    <p role="status" className="text-[15px] text-text-muted">
+    <p role="status" className="text-[14px] text-text-muted">
       Signing you in with Google…
     </p>
   );
@@ -31,8 +32,11 @@ function CallbackStatus() {
 
 export default function AuthCallbackPage() {
   return (
-    <Suspense>
-      <CallbackStatus />
-    </Suspense>
+    <div className="w-full max-w-[400px] rounded-2xl border border-border bg-surface p-7 shadow-sm">
+      <Image src="/axentra-logo.png" alt="Axentra" width={132} height={44} priority className="mb-5" />
+      <Suspense>
+        <CallbackStatus />
+      </Suspense>
+    </div>
   );
 }

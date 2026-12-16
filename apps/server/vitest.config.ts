@@ -12,6 +12,9 @@ export default defineConfig({
       // Unreachable unless TEST_REDIS_URL is set; unit tests mock Redis
       REDIS_URL: process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:1",
       JWT_ACCESS_SECRET: "test-only-secret-at-least-32-characters-long",
+      // Fake OAuth client so the Google routes are mounted; tests never reach Google
+      GOOGLE_CLIENT_ID: "test-client-id",
+      GOOGLE_CLIENT_SECRET: "test-client-secret",
     },
   },
 });

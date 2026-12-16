@@ -4,6 +4,7 @@ import httpStatus from "http-status";
 import { createHash, randomBytes } from "node:crypto";
 import config from "../../config/index.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
+import type { GoogleIdentity } from "../../infrastructure/auth/passport.js";
 import { AppError } from "../../shared/errors.js";
 import { identityRepository, type User } from "./identity.repository.js";
 
@@ -77,6 +78,34 @@ const login = async (input: LoginInput, meta: ClientMeta): Promise<IssuedSession
   return issueSession(await identityRepository.touchLastLogin(user.id), meta);
 };
 
+// Account resolution for Google sign-in (spec section 5.1, Cases A/B/C)
+const loginWithGoogle = async (google: GoogleIdentity, meta: ClientMeta): Promise<IssuedSession> => {
+  const disabled = () => new AppError("This account has been disabled", httpStatus.FORBIDDEN);
+
+  // Case A: returning Google user
+  const linked = await identityRepository.findByGoogleId(google.googleId);
+  if (linked) {
+    if (!linked.isActive) throw disabled();
+    return issueSession(await identityRepository.touchLastLogin(linked.id), meta);
+  }
+
+  // Case B: an account with this email exists; link only if Google verified the address (prevents takeover)
+  const existing = await identityRepository.findByEmail(google.email);
+  if (existing) {
+    if (!google.emailVerified) {
+      throw new AppError("Google has not verified this email, so it cannot be linked to your account", httpStatus.FORBIDDEN);
+    }
+    if (existing.googleId) {
+      throw new AppError("This account is already linked to a different Google account", httpStatus.CONFLICT);
+    }
+    if (!existing.isActive) throw disabled();
+    return issueSession(await identityRepository.linkGoogle(existing.id, { googleId: google.googleId, googleEmail: google.email }), meta);
+  }
+
+  // Case C: new user with a 1:1 profile
+  return issueSession(await identityRepository.createGoogleUserWithProfile(google), meta);
+};
+
 const refresh = async (refreshToken: string | undefined, meta: ClientMeta): Promise<IssuedSession> => {
   if (!refreshToken) throw new AppError("Authentication required", httpStatus.UNAUTHORIZED);
 
@@ -113,4 +142,4 @@ const getMe = async (userId: string): Promise<AuthUser> => {
   return toAuthUser(user);
 };
 
-export const identityService = { register, login, refresh, logout, getMe };
+export const identityService = { register, login, loginWithGoogle, refresh, logout, getMe };

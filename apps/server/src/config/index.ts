@@ -7,6 +7,11 @@ const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  // Optional until the Google Cloud OAuth client exists; /auth/google answers 503 without them
+  GOOGLE_CLIENT_ID: z.string().optional().transform((v) => v || undefined),
+  GOOGLE_CLIENT_SECRET: z.string().optional().transform((v) => v || undefined),
+  GOOGLE_CALLBACK_URL: z.url().default("http://localhost:4000/api/v1/auth/google/callback"),
+  CLIENT_AUTH_CALLBACK_URL: z.url().default("http://localhost:3000/auth/callback"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -23,6 +28,12 @@ const config = {
   database_url: parsed.data.DATABASE_URL,
   jwt_access_secret: parsed.data.JWT_ACCESS_SECRET,
   redis_url: parsed.data.REDIS_URL,
+  google: {
+    client_id: parsed.data.GOOGLE_CLIENT_ID,
+    client_secret: parsed.data.GOOGLE_CLIENT_SECRET,
+    callback_url: parsed.data.GOOGLE_CALLBACK_URL,
+  },
+  client_auth_callback_url: parsed.data.CLIENT_AUTH_CALLBACK_URL,
   access_token_ttl: "15m",
   refresh_token_ttl_ms: 14 * 24 * 60 * 60 * 1000,
 };

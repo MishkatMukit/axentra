@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
+import { GoogleButton } from "@/components/shell/google-button";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { useAuth } from "@/lib/auth";
@@ -47,6 +48,7 @@ export default function SignUpPage() {
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? "Creating account…" : "Create account"}
       </Button>
+      <GoogleButton />
       <p className="text-[13px] text-text-muted">
         Already have an account?{" "}
         <Link href="/sign-in" className="font-medium text-mint-700 underline-offset-2 hover:underline">

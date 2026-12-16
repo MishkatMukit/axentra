@@ -1,7 +1,9 @@
 import type { AuthSession, AuthUser } from "@axentra/contracts";
-import type { CookieOptions, Request, Response } from "express";
+import type { CookieOptions, ErrorRequestHandler, Request, Response } from "express";
 import httpStatus from "http-status";
 import config from "../../config/index.js";
+import { logger } from "../../config/logger.js";
+import { AppError } from "../../shared/errors.js";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
 import { type ClientMeta, identityService } from "./identity.service.js";
@@ -65,4 +67,20 @@ const me = catchAsync(async (req, res) => {
   });
 });
 
-export const identityController = { register, login, refresh, logout, me };
+// Google returns the browser here: set the refresh cookie and hand off to the client, never a token in the URL
+const googleCallback = catchAsync(async (req, res) => {
+  const issued = await identityService.loginWithGoogle(res.locals.googleIdentity, clientMeta(req));
+  res.cookie(REFRESH_COOKIE, issued.refreshToken, { ...refreshCookieOptions, expires: issued.refreshExpiresAt });
+  res.redirect(httpStatus.FOUND, config.client_auth_callback_url);
+});
+
+// The OAuth routes are browser navigations, so failures go back to the client page instead of a JSON body
+const googleError: ErrorRequestHandler = (err, req, res, _next) => {
+  const message = err instanceof AppError && err.statusCode < 500 ? err.message : "Google sign-in failed, please try again";
+  if (!(err instanceof AppError)) logger.error({ err, requestId: req.id }, "google sign-in error");
+  const url = new URL(config.client_auth_callback_url);
+  url.searchParams.set("error", message);
+  res.redirect(httpStatus.FOUND, url.toString());
+};
+
+export const identityController = { register, login, refresh, logout, me, googleCallback, googleError };

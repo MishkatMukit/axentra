@@ -1,6 +1,7 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
+import passport from "passport";
 import config from "./config/index.js";
 import { healthRoutes } from "./modules/health/health.routes.js";
 import { identityRoutes } from "./modules/identity/identity.routes.js";
@@ -17,6 +18,7 @@ export const createApp = () => {
   app.use(cors({ origin: config.cors_origin, credentials: true }));
   app.use(express.json());
   app.use(cookieParser());
+  app.use(passport.initialize());
 
   app.use("/api/v1/health", healthRoutes);
   app.use("/api/v1/auth", identityRoutes);

@@ -26,6 +26,35 @@ const createLocalUserWithProfile = (data: { email: string; passwordHash: string;
     },
   });
 
+const findByGoogleId = (googleId: string) => prisma.user.findUnique({ where: { googleId } });
+
+// Case C (spec section 5.1): new Google user and its 1:1 profile in one nested write, like local signup
+const createGoogleUserWithProfile = (data: {
+  googleId: string;
+  email: string;
+  emailVerified: boolean;
+  fullName: string;
+  avatarUrl?: string;
+}) =>
+  prisma.user.create({
+    data: {
+      email: data.email,
+      authProvider: "GOOGLE",
+      googleId: data.googleId,
+      googleEmail: data.email,
+      emailVerified: data.emailVerified,
+      lastLoginAt: new Date(),
+      profile: { create: { fullName: data.fullName, avatarUrl: data.avatarUrl } },
+    },
+  });
+
+// Case B: bind Google to an existing local account (caller has checked Google verified the email)
+const linkGoogle = (id: string, data: { googleId: string; googleEmail: string }) =>
+  prisma.user.update({
+    where: { id },
+    data: { ...data, emailVerified: true, authProvider: "BOTH", lastLoginAt: new Date() },
+  });
+
 const touchLastLogin = (id: string) =>
   prisma.user.update({ where: { id }, data: { lastLoginAt: new Date() } });
 
@@ -57,6 +86,9 @@ export const identityRepository = {
   findByEmail,
   findById,
   createLocalUserWithProfile,
+  findByGoogleId,
+  createGoogleUserWithProfile,
+  linkGoogle,
   touchLastLogin,
   createRefreshToken,
   findRefreshToken,

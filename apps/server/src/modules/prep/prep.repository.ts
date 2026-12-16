@@ -43,6 +43,18 @@ const findSessionDetail = (userId: string, id: string) =>
     include: { items: { orderBy: { orderIndex: "asc" } } },
   });
 
+const findItemForSession = (userId: string, sessionId: string, itemId: string) =>
+  prisma.prepItem.findFirst({
+    where: { id: itemId, sessionId, session: { userId } },
+    include: { session: { select: { status: true } } },
+  });
+
+const saveItemResponse = (itemId: string, userResponse: string | null) =>
+  prisma.prepItem.update({
+    where: { id: itemId },
+    data: { userResponse, answeredAt: userResponse ? new Date() : null },
+  });
+
 const completeGeneration = (
   userId: string,
   sessionId: string,
@@ -90,6 +102,8 @@ export const prepRepository = {
   createSession,
   listSessions,
   findSessionDetail,
+  findItemForSession,
+  saveItemResponse,
   completeGeneration,
   failGeneration,
 };

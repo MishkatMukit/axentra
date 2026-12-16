@@ -94,4 +94,19 @@ const getSession = async (userId: string, id: string): Promise<PrepSessionDetail
   return toSessionDetail(row);
 };
 
-export const prepService = { createSession, listSessions, getSession };
+const saveResponse = async (userId: string, sessionId: string, itemId: string, rawResponse: string): Promise<PrepItemPublicDto> => {
+  const item = await prepRepository.findItemForSession(userId, sessionId, itemId);
+  if (!item) throw new AppError("Prep item not found", httpStatus.NOT_FOUND);
+  if (item.session.status !== "IN_PROGRESS") {
+    throw new AppError("This session is no longer editable", httpStatus.CONFLICT);
+  }
+  const normalized = rawResponse.trim();
+  if (item.questionType === "MCQ" && normalized && Array.isArray(item.optionsJson)) {
+    const valid = (item.optionsJson as string[]).includes(normalized);
+    if (!valid) throw new AppError("Selected answer must be one of the provided options", httpStatus.BAD_REQUEST);
+  }
+  const updated = await prepRepository.saveItemResponse(item.id, normalized || null);
+  return toPublicItem(updated);
+};
+
+export const prepService = { createSession, listSessions, getSession, saveResponse };

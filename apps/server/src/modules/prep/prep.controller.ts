@@ -1,4 +1,4 @@
-import type { ListPrepSessionsQuery, PrepSessionDetail, PrepSessionSummary } from "@axentra/contracts";
+import type { ListPrepSessionsQuery, PrepItemPublicDto, PrepSessionDetail, PrepSessionSummary } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -33,4 +33,13 @@ const getSession = catchAsync(async (req, res) => {
   });
 });
 
-export const prepController = { createSession, listSessions, getSession };
+const saveResponse = catchAsync(async (req, res) => {
+  sendResponse<PrepItemPublicDto>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Response saved",
+    data: await prepService.saveResponse(req.user!.id, String(req.params.id), String(req.params.itemId), req.body.userResponse),
+  });
+});
+
+export const prepController = { createSession, listSessions, getSession, saveResponse };

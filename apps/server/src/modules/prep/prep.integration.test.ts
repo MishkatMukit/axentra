@@ -26,6 +26,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("prep topic generation (integrat
     get: (path: string) => request(app).get(`/api/v1${path}`).set("Authorization", `Bearer ${token}`),
     post: (path: string, body: object, idem = randomUUID()) =>
       request(app).post(`/api/v1${path}`).set("Authorization", `Bearer ${token}`).set("Idempotency-Key", idem).send(body),
+    patch: (path: string, body: object) => request(app).patch(`/api/v1${path}`).set("Authorization", `Bearer ${token}`).send(body),
   });
 
   beforeAll(async () => {
@@ -120,6 +121,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("prep topic generation (integrat
     expect(list.status).toBe(200);
     expect(list.body.data[0]).toMatchObject({ id: sessionId, itemCount: 5, status: "IN_PROGRESS" });
 
+    // Autosave per item keeps referenceAnswer stripped both on PATCH and subsequent GET
+    const mcqId = detail.body.data.items[0].id as string;
+    const openId = detail.body.data.items[2].id as string;
+    expect((await authAs(aliceToken).patch(`/prep/sessions/${sessionId}/items/${mcqId}`, { userResponse: "InvalidOpt" })).status).toBe(400);
+
+    const savedMcq = await authAs(aliceToken).patch(`/prep/sessions/${sessionId}/items/${mcqId}`, { userResponse: "B-Tree" });
+    expect(savedMcq.status).toBe(200);
+    expect(savedMcq.body.data.userResponse).toBe("B-Tree");
+    expect(savedMcq.body.data.answeredAt).toBeTruthy();
+    expect("referenceAnswer" in savedMcq.body.data).toBe(false);
+
+    const savedOpen = await authAs(aliceToken).patch(`/prep/sessions/${sessionId}/items/${openId}`, {
+      userResponse: "When queries target a rare subset like status = 'PENDING'.",
+    });
+    expect(savedOpen.status).toBe(200);
+    expect("referenceAnswer" in savedOpen.body.data).toBe(false);
+
+    const refreshed = await authAs(aliceToken).get(`/prep/sessions/${sessionId}`);
+    for (const item of refreshed.body.data.items) {
+      expect("referenceAnswer" in item).toBe(false);
+    }
+
     expect((await authAs(bobToken).get(`/prep/sessions/${sessionId}`)).status).toBe(404);
+    expect((await authAs(bobToken).patch(`/prep/sessions/${sessionId}/items/${mcqId}`, { userResponse: "B-Tree" })).status).toBe(404);
   });
 });

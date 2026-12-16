@@ -1,0 +1,61 @@
+// prep schema (spec section 4 & 5.4)
+
+enum PrepMode {
+  GENERIC
+  TOPIC_BASED
+  JOB_POST_BASED
+
+  @@schema("prep")
+}
+
+enum SessionStatus {
+  GENERATING
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  FAILED
+
+  @@schema("prep")
+}
+
+model PrepSession {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode             PrepMode
+  title            String
+  topicQuery       String?
+  jobApplicationId String?
+  difficulty       String        @default("MEDIUM")
+  status           SessionStatus @default(GENERATING)
+  studyBriefMd     String?       @db.Text
+  overallScore     Float?
+  errorMessage     String?
+  createdAt        DateTime      @default(now())
+  completedAt      DateTime?
+
+  items PrepItem[]
+
+  @@index([userId, mode, createdAt(sort: Desc)])
+  @@index([jobApplicationId])
+  @@schema("prep")
+}
+
+model PrepItem {
+  id              String      @id @default(cuid())
+  sessionId       String
+  session         PrepSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  orderIndex      Int
+  questionType    String
+  skillTagSlug    String?
+  promptText      String      @db.Text
+  optionsJson     Json?
+  referenceAnswer String      @db.Text
+  userResponse    String?     @db.Text
+  score           Int?
+  aiFeedback      String?     @db.Text
+  answeredAt      DateTime?
+
+  @@unique([sessionId, orderIndex])
+  @@schema("prep")
+}

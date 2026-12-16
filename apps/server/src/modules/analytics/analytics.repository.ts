@@ -89,6 +89,13 @@ const listReadinessSnapshots = (userId: string, sinceDate: string) =>
 const listActiveUserIds = async () =>
   (await prisma.user.findMany({ where: { isActive: true }, select: { id: true } })).map((u) => u.id);
 
+const listAiExecutionLogsSince = (userId: string, since: Date) =>
+  prisma.aiExecutionLog.findMany({
+    where: { userId, createdAt: { gte: since } },
+    orderBy: { createdAt: "asc" },
+    select: { module: true, inputTokens: true, outputTokens: true, estimatedCostUsd: true, createdAt: true },
+  });
+
 export type ReadinessSnapshotRow = Awaited<ReturnType<typeof upsertReadinessSnapshot>>;
 
 export const analyticsRepository = {
@@ -101,4 +108,5 @@ export const analyticsRepository = {
   findLatestReadinessSnapshot,
   listReadinessSnapshots,
   listActiveUserIds,
+  listAiExecutionLogsSince,
 };

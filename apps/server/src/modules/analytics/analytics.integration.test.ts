@@ -19,6 +19,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integr
   const updateMastery = analyticsJobs["analytics.update_mastery"]!;
   const recalcReadiness = analyticsJobs["analytics.recalc_readiness"]!;
   let aliceId: string;
+  let bobId: string;
   let aliceToken: string;
   let bobToken: string;
 
@@ -26,6 +27,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integr
     const alice = await prisma.user.create({ data: { email: `${prefix}-alice@axentra.test`, profile: { create: { fullName: "Alice" } } } });
     const bob = await prisma.user.create({ data: { email: `${prefix}-bob@axentra.test`, profile: { create: { fullName: "Bob" } } } });
     aliceId = alice.id;
+    bobId = bob.id;
     aliceToken = await signAccessToken(alice.id);
     bobToken = await signAccessToken(bob.id);
   });
@@ -201,5 +203,69 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integr
     const bobRes = await request(app).get("/api/v1/analytics/readiness").set("Authorization", `Bearer ${bobToken}`);
     expect(bobRes.status).toBe(200);
     expect(bobRes.body.data).toEqual({ current: null, history: [] });
-  });
+  }, 15_000);
+
+  it("aggregates AI token usage and spend by module and date per user", async () => {
+    await prisma.aiExecutionLog.createMany({
+      data: [
+        {
+          userId: aliceId,
+          module: "prep",
+          operation: "generate_session",
+          model: "gemini-2.5-flash",
+          promptVersion: "v1",
+          inputTokens: 1000,
+          outputTokens: 400,
+          latencyMs: 510,
+          estimatedCostUsd: 0.0012,
+          succeeded: true,
+        },
+        {
+          userId: aliceId,
+          module: "resumes",
+          operation: "tailor_cv",
+          model: "gemini-2.5-flash",
+          promptVersion: "v1",
+          inputTokens: 2000,
+          outputTokens: 600,
+          latencyMs: 820,
+          estimatedCostUsd: 0.0028,
+          succeeded: true,
+        },
+        {
+          userId: bobId,
+          module: "interviews",
+          operation: "evaluate",
+          model: "gemini-2.5-flash",
+          promptVersion: "v1",
+          inputTokens: 5000,
+          outputTokens: 1000,
+          latencyMs: 900,
+          estimatedCostUsd: 0.01,
+          succeeded: true,
+        },
+      ],
+    });
+
+    const usageRes = await request(app).get("/api/v1/analytics/ai-usage?days=30").set("Authorization", `Bearer ${aliceToken}`);
+    expect(usageRes.status).toBe(200);
+    expect(usageRes.body.data).toMatchObject({
+      days: 30,
+      totalCalls: 2,
+      totalInputTokens: 3000,
+      totalOutputTokens: 1000,
+      totalCostUsd: 0.004,
+      byModule: [
+        { module: "resumes", calls: 1, inputTokens: 2000, outputTokens: 600, estimatedCostUsd: 0.0028 },
+        { module: "prep", calls: 1, inputTokens: 1000, outputTokens: 400, estimatedCostUsd: 0.0012 },
+      ],
+    });
+    expect(usageRes.body.data.byDate).toHaveLength(1);
+    expect(usageRes.body.data.byDate[0]).toMatchObject({
+      calls: 2,
+      inputTokens: 3000,
+      outputTokens: 1000,
+      estimatedCostUsd: 0.004,
+    });
+  }, 15_000);
 });

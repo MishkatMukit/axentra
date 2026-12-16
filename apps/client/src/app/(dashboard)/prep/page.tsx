@@ -31,6 +31,7 @@ function PrepLauncher() {
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get("mode");
   const initialAppParam = searchParams.get("applicationId") ?? "";
+  const initialTopicParam = searchParams.get("topic") ?? "";
   const initialMode: PrepMode =
     initialModeParam === "GENERIC" || initialModeParam === "JOB_POST_BASED" || initialModeParam === "TOPIC_BASED"
       ? initialModeParam
@@ -40,7 +41,7 @@ function PrepLauncher() {
   const applications = useApplications({ page: 1, limit: 100 });
 
   const [mode, setMode] = useState<PrepMode>(initialMode);
-  const [topicQuery, setTopicQuery] = useState("");
+  const [topicQuery, setTopicQuery] = useState(initialTopicParam);
   const [jobApplicationId, setJobApplicationId] = useState(initialAppParam);
   const [difficulty, setDifficulty] = useState<PrepDifficulty>("MEDIUM");
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());

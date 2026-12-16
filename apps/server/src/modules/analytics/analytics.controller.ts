@@ -1,4 +1,4 @@
-import type { ReadinessQuery, ReadinessResponse, SkillMastery } from "@axentra/contracts";
+import type { AiUsageQuery, AiUsageResponse, ReadinessQuery, ReadinessResponse, SkillMastery } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -23,4 +23,14 @@ const getReadiness = catchAsync(async (req, res) => {
   });
 });
 
-export const analyticsController = { listSkills, getReadiness };
+const getAiUsage = catchAsync(async (req, res) => {
+  const query = req.query as unknown as AiUsageQuery;
+  sendResponse<AiUsageResponse>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "AI usage retrieved",
+    data: await analyticsService.getAiUsage(req.user!.id, query),
+  });
+});
+
+export const analyticsController = { listSkills, getReadiness, getAiUsage };

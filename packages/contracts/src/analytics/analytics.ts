@@ -31,8 +31,42 @@ export const ReadinessResponseSchema = z.object({
   history: z.array(ReadinessSnapshotSchema),
 });
 
+export const AiUsageQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(30),
+});
+
+export const AiUsageModuleSchema = z.object({
+  module: z.string(),
+  calls: z.number().int().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  estimatedCostUsd: z.number(),
+});
+
+export const AiUsageDaySchema = z.object({
+  date: z.string(),
+  calls: z.number().int().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  estimatedCostUsd: z.number(),
+});
+
+export const AiUsageResponseSchema = z.object({
+  days: z.number().int().positive(),
+  totalCalls: z.number().int().nonnegative(),
+  totalInputTokens: z.number().int().nonnegative(),
+  totalOutputTokens: z.number().int().nonnegative(),
+  totalCostUsd: z.number(),
+  byModule: z.array(AiUsageModuleSchema),
+  byDate: z.array(AiUsageDaySchema),
+});
+
 export type ConfidenceLevel = z.infer<typeof ConfidenceLevelSchema>;
 export type SkillMastery = z.infer<typeof SkillMasterySchema>;
 export type ReadinessQuery = z.infer<typeof ReadinessQuerySchema>;
 export type ReadinessSnapshot = z.infer<typeof ReadinessSnapshotSchema>;
 export type ReadinessResponse = z.infer<typeof ReadinessResponseSchema>;
+export type AiUsageQuery = z.infer<typeof AiUsageQuerySchema>;
+export type AiUsageModule = z.infer<typeof AiUsageModuleSchema>;
+export type AiUsageDay = z.infer<typeof AiUsageDaySchema>;
+export type AiUsageResponse = z.infer<typeof AiUsageResponseSchema>;

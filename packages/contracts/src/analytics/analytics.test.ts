@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfidenceLevelSchema, ReadinessQuerySchema, ReadinessResponseSchema, SkillMasterySchema } from "./analytics.ts";
+import { AiUsageQuerySchema, AiUsageResponseSchema, ConfidenceLevelSchema, ReadinessQuerySchema, ReadinessResponseSchema, SkillMasterySchema } from "./analytics.ts";
 
 describe("analytics contracts", () => {
   it("validates confidence levels and skill mastery DTOs", () => {
@@ -34,6 +34,19 @@ describe("analytics contracts", () => {
           weakestSkills: ["Go"],
         },
         history: [],
+      }).success,
+    ).toBe(true);
+
+    expect(AiUsageQuerySchema.parse({})).toEqual({ days: 30 });
+    expect(
+      AiUsageResponseSchema.safeParse({
+        days: 30,
+        totalCalls: 2,
+        totalInputTokens: 1200,
+        totalOutputTokens: 350,
+        totalCostUsd: 0.00215,
+        byModule: [{ module: "prep", calls: 2, inputTokens: 1200, outputTokens: 350, estimatedCostUsd: 0.00215 }],
+        byDate: [{ date: "2026-12-16", calls: 2, inputTokens: 1200, outputTokens: 350, estimatedCostUsd: 0.00215 }],
       }).success,
     ).toBe(true);
   });

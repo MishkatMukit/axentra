@@ -10,8 +10,8 @@ export const analyticsFacade = {
     await analyticsRepository.createSkillTags([...bySlug].map(([slug, displayName]) => ({ slug, displayName, category: "uncategorized" })));
     return [...bySlug.keys()];
   },
-  // shortcut: returns [] until M5 adds UserSkillMastery; generic prep falls back to default tracks
-  async getWeakestSkillTags(_userId: string, _limit = 5): Promise<string[]> {
-    return [];
+  async getWeakestSkillTags(userId: string, limit = 5): Promise<string[]> {
+    const rows = await analyticsRepository.findWeakestSkills(userId, limit);
+    return rows.map((r) => r.skillTag.displayName);
   },
 };

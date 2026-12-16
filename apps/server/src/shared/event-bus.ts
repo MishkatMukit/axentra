@@ -24,9 +24,9 @@ export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | nul
   "resume.tailor_requested": { queue: "ai-heavy", job: "resumes.run_tailor" },
   "prep.session_requested": { queue: "ai-heavy", job: "prep.generate_session" },
   "prep.session_submitted": { queue: "ai-heavy", job: "prep.grade_session" },
-  "prep.session_graded": null,
+  "prep.session_graded": { queue: "analytics-rollup", job: "analytics.update_mastery" },
   "interview.completed": { queue: "ai-heavy", job: "interviews.evaluate" },
-  "interview.evaluated": null,
+  "interview.evaluated": { queue: "analytics-rollup", job: "analytics.update_mastery" },
   "habit.day_updated": null,
 };
 

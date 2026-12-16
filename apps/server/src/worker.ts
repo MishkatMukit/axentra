@@ -1,5 +1,6 @@
 import { Worker } from "bullmq";
 import { logger } from "./config/logger.js";
+import { analyticsJobs } from "./modules/analytics/analytics.jobs.js";
 import { applicationsJobs } from "./modules/applications/applications.jobs.js";
 import { interviewsJobs } from "./modules/interviews/interviews.jobs.js";
 import { prepJobs } from "./modules/prep/prep.jobs.js";
@@ -10,7 +11,7 @@ import { handleFailure, type JobHandlers, runJob } from "./shared/jobs.js";
 import { closeQueues, getQueue, QUEUES, type QueueName, workerConnection } from "./shared/queue.js";
 
 // Process 2 (spec section 2). Each module's *.jobs.ts handlers are registered here.
-const handlers: JobHandlers = { ...applicationsJobs, ...resumesJobs, ...prepJobs, ...interviewsJobs };
+const handlers: JobHandlers = { ...applicationsJobs, ...resumesJobs, ...prepJobs, ...interviewsJobs, ...analyticsJobs };
 
 const workers = (Object.keys(QUEUES) as QueueName[]).map((name) => {
   const worker = new Worker(name, (job) => runJob(handlers, job, QUEUES[name].timeoutMs), {

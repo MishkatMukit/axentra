@@ -1,4 +1,12 @@
-// analytics schema (spec section 4). Mastery and readiness models land in M5.
+// analytics schema (spec section 4 & 5.7)
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@schema("analytics")
+}
 
 model AiExecutionLog {
   id               String   @id @default(cuid())
@@ -19,11 +27,45 @@ model AiExecutionLog {
   @@schema("analytics")
 }
 
-// Shared skill taxonomy for JDs, prep and interviews. JD parsing (3.3) creates rows; nothing edits them yet.
 model SkillTag {
   slug        String @id
   displayName String
   category    String
 
+  masteries UserSkillMastery[]
+
+  @@schema("analytics")
+}
+
+model UserSkillMastery {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillTagSlug   String
+  skillTag       SkillTag @relation(fields: [skillTagSlug], references: [slug])
+  ewmaScore      Float
+  sampleCount    Int      @default(0)
+  lastAssessedAt DateTime
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, skillTagSlug])
+  @@index([userId, ewmaScore(sort: Asc)])
+  @@schema("analytics")
+}
+
+model ReadinessSnapshot {
+  id                 String          @id @default(cuid())
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshotDate       DateTime        @db.Date
+  interviewComponent Float?
+  prepComponent      Float?
+  habitComponent     Float?
+  readinessScore     Float
+  confidenceLevel    ConfidenceLevel
+  weakestSkills      String[]
+  createdAt          DateTime        @default(now())
+
+  @@unique([userId, snapshotDate])
   @@schema("analytics")
 }

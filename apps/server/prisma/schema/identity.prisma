@@ -32,8 +32,10 @@ model User {
   resumeDocuments  ResumeDocument[]
   resumeTailorRuns ResumeTailorRun[]
   prepSessions     PrepSession[]
-  mockInterviews   MockInterview[]
-  aiExecutionLogs  AiExecutionLog[]
+  mockInterviews     MockInterview[]
+  skillMasteries     UserSkillMastery[]
+  readinessSnapshots ReadinessSnapshot[]
+  aiExecutionLogs    AiExecutionLog[]
 
   @@index([authProvider])
   @@schema("identity")

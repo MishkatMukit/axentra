@@ -4,6 +4,7 @@ import express from "express";
 import passport from "passport";
 import config from "./config/index.js";
 import { applicationsRoutes } from "./modules/applications/applications.routes.js";
+import { analyticsRoutes } from "./modules/analytics/analytics.routes.js";
 import { habitsRoutes } from "./modules/habits/habits.routes.js";
 import { resumesRoutes } from "./modules/resumes/resumes.routes.js";
 import { healthRoutes } from "./modules/health/health.routes.js";
@@ -33,6 +34,7 @@ export const createApp = () => {
   app.use("/api/v1/resumes", resumesRoutes);
   app.use("/api/v1/prep", prepRoutes);
   app.use("/api/v1/interviews", interviewsRoutes);
+  app.use("/api/v1/analytics", analyticsRoutes);
 
   app.use(notFound);
   app.use(globalErrorHandler);

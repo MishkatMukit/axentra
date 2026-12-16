@@ -95,6 +95,46 @@ const failGeneration = (userId: string, sessionId: string, errorMessage: string)
     data: { status: "FAILED", errorMessage: errorMessage.slice(0, 500) },
   });
 
+const submitSession = async (userId: string, sessionId: string) => {
+  const { count } = await prisma.prepSession.updateMany({
+    where: {
+      id: sessionId,
+      userId,
+      OR: [{ status: "IN_PROGRESS" }, { status: "FAILED", items: { some: {} } }],
+    },
+    data: { status: "SUBMITTED", errorMessage: null },
+  });
+  if (count !== 1) return null;
+  return findSessionDetail(userId, sessionId);
+};
+
+const completeGrading = (
+  userId: string,
+  sessionId: string,
+  overallScore: number,
+  grades: { itemId: string; score: number; aiFeedback: string }[],
+) =>
+  prisma.$transaction(async (tx) => {
+    const { count } = await tx.prepSession.updateMany({
+      where: { id: sessionId, userId, status: "SUBMITTED" },
+      data: { status: "GRADED", overallScore, errorMessage: null, completedAt: new Date() },
+    });
+    if (count !== 1) return false;
+    for (const g of grades) {
+      await tx.prepItem.update({
+        where: { id: g.itemId },
+        data: { score: g.score, aiFeedback: g.aiFeedback },
+      });
+    }
+    return true;
+  });
+
+const failGrading = (userId: string, sessionId: string, errorMessage: string) =>
+  prisma.prepSession.updateMany({
+    where: { id: sessionId, userId, status: "SUBMITTED" },
+    data: { status: "FAILED", errorMessage: errorMessage.slice(0, 500) },
+  });
+
 export type PrepSessionDetailRow = NonNullable<Awaited<ReturnType<typeof findSessionDetail>>>;
 export type PrepSessionListRow = Awaited<ReturnType<typeof listSessions>>["rows"][number];
 
@@ -106,4 +146,7 @@ export const prepRepository = {
   saveItemResponse,
   completeGeneration,
   failGeneration,
+  submitSession,
+  completeGrading,
+  failGrading,
 };

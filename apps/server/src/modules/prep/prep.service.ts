@@ -109,4 +109,15 @@ const saveResponse = async (userId: string, sessionId: string, itemId: string, r
   return toPublicItem(updated);
 };
 
-export const prepService = { createSession, listSessions, getSession, saveResponse };
+const submitSession = async (userId: string, sessionId: string): Promise<PrepSessionDetail> => {
+  const existing = await prepRepository.findSessionDetail(userId, sessionId);
+  if (!existing) throw new AppError("Prep session not found", httpStatus.NOT_FOUND);
+  const locked = await prepRepository.submitSession(userId, sessionId);
+  if (!locked) {
+    throw new AppError("Session cannot be submitted in its current state", httpStatus.CONFLICT);
+  }
+  await publish("prep.session_submitted", { userId, sessionId });
+  return toSessionDetail(locked);
+};
+
+export const prepService = { createSession, listSessions, getSession, saveResponse, submitSession };

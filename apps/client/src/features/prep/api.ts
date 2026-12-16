@@ -64,3 +64,18 @@ export const useSavePrepResponse = (sessionId: string) => {
     },
   });
 };
+
+export const useSubmitPrepSession = (sessionId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) =>
+      api<PrepSessionDetail>(`/prep/sessions/${sessionId}/submit`, {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+      }),
+    onSuccess: (session) => {
+      queryClient.setQueryData(prepKeys.detail(sessionId), session);
+      return queryClient.invalidateQueries({ queryKey: prepKeys.list() });
+    },
+  });
+};

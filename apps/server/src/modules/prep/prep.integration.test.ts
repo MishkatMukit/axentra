@@ -18,6 +18,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("prep topic generation (integrat
   const app = createApp();
   const prefix = `it-${randomUUID().slice(0, 8)}`;
   const generateJob = prepJobs["prep.generate_session"]!;
+  const gradeJob = prepJobs["prep.grade_session"]!;
   let aliceId: string;
   let aliceToken: string;
   let bobToken: string;
@@ -145,5 +146,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("prep topic generation (integrat
 
     expect((await authAs(bobToken).get(`/prep/sessions/${sessionId}`)).status).toBe(404);
     expect((await authAs(bobToken).patch(`/prep/sessions/${sessionId}/items/${mcqId}`, { userResponse: "B-Tree" })).status).toBe(404);
+
+    // Submit locks the session and queues grading
+    vi.mocked(publish).mockClear();
+    const submitKey = randomUUID();
+    const submitted = await authAs(aliceToken).post(`/prep/sessions/${sessionId}/submit`, {}, submitKey);
+    expect(submitted.status).toBe(202);
+    expect(submitted.body.data.status).toBe("SUBMITTED");
+    expect(publish).toHaveBeenCalledWith("prep.session_submitted", { userId: aliceId, sessionId });
+
+    // Edits are rejected once submitted, and duplicate submits with a fresh key return 409
+    expect((await authAs(aliceToken).patch(`/prep/sessions/${sessionId}/items/${mcqId}`, { userResponse: "GIN" })).status).toBe(409);
+    expect((await authAs(aliceToken).post(`/prep/sessions/${sessionId}/submit`, {}, randomUUID())).status).toBe(409);
+
+    vi.mocked(llm.generateStructured).mockResolvedValue({
+      evaluations: [{ itemId: openId, score: 85, aiFeedback: "Accurate subset explanation; mention smaller index size." }],
+    });
+    vi.mocked(publish).mockClear();
+    await gradeJob.run({ userId: aliceId, sessionId }, logger);
+
+    expect(publish).toHaveBeenCalledWith("prep.session_graded", { userId: aliceId, sessionId });
+    const graded = await authAs(aliceToken).get(`/prep/sessions/${sessionId}`);
+    expect(graded.status).toBe(200);
+    expect(graded.body.data.status).toBe("GRADED");
+    // Item 0 (MCQ correct=100), Item 1 (MCQ blank=0), Item 2 (open=85), Items 3 & 4 (blank=0) => 185 / 5 = 37
+    expect(graded.body.data.overallScore).toBe(37);
+    expect(graded.body.data.items[0]).toMatchObject({ score: 100, referenceAnswer: "B-Tree", aiFeedback: "Correct." });
+    expect(graded.body.data.items[2]).toMatchObject({
+      score: 85,
+      referenceAnswer: "When queries consistently filter on a selective constant predicate.",
+      aiFeedback: "Accurate subset explanation; mention smaller index size.",
+    });
   });
 });

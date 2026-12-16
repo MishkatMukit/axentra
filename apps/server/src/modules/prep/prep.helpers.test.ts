@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeGeneratedPrep, PrepGeneratedSchema } from "./prep.helpers.js";
+import { combineGrades, gradeMcqItem, normalizeGeneratedPrep, PrepGeneratedSchema } from "./prep.helpers.js";
 
 const validItems = [
   {
@@ -65,5 +65,25 @@ describe("PrepGeneratedSchema & normalizeGeneratedPrep", () => {
       referenceAnswer: "B-Tree",
     });
     expect(normalized.items[3]?.skillTagSlug).toBe("c-plus-plus");
+  });
+});
+
+describe("gradeMcqItem & combineGrades", () => {
+  it("grades MCQs deterministically and averages overallScore across items", () => {
+    expect(gradeMcqItem(" b-tree ", "B-Tree").score).toBe(100);
+    expect(gradeMcqItem("GIN", "B-Tree").score).toBe(0);
+    expect(gradeMcqItem(null, "B-Tree").score).toBe(0);
+
+    const { grades, overallScore } = combineGrades(
+      [
+        { id: "i1", questionType: "MCQ", referenceAnswer: "B-Tree", userResponse: "B-Tree" },
+        { id: "i2", questionType: "SHORT_ANSWER", referenceAnswer: "Partial index saves space", userResponse: "Filters a subset." },
+        { id: "i3", questionType: "SHORT_ANSWER", referenceAnswer: "Use EXPLAIN", userResponse: null },
+      ],
+      [{ itemId: "i2", score: 80, aiFeedback: "Good point on subset filtering; mention write savings." }],
+    );
+
+    expect(grades.map((g) => g.score)).toEqual([100, 80, 0]);
+    expect(overallScore).toBe(60);
   });
 });

@@ -42,4 +42,13 @@ const saveResponse = catchAsync(async (req, res) => {
   });
 });
 
-export const prepController = { createSession, listSessions, getSession, saveResponse };
+const submitSession = catchAsync(async (req, res) => {
+  sendResponse<PrepSessionDetail>(res, {
+    success: true,
+    statusCode: httpStatus.ACCEPTED,
+    message: "Prep session submitted for grading",
+    data: await prepService.submitSession(req.user!.id, String(req.params.id)),
+  });
+});
+
+export const prepController = { createSession, listSessions, getSession, saveResponse, submitSession };

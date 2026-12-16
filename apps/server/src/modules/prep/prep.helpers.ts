@@ -51,3 +51,48 @@ export const normalizeGeneratedPrep = (raw: PrepGeneratedOutput) => {
   });
   return { title: raw.title, studyBriefMd: raw.studyBriefMd, items, skillNames };
 };
+
+export const PrepGradedOpenSchema = z.object({
+  evaluations: z.array(
+    z.object({
+      itemId: z.string(),
+      score: z.number().int().min(0).max(100),
+      aiFeedback: z.string().trim().min(1).max(2000),
+    }),
+  ),
+});
+
+export type PrepGradedOpenOutput = z.infer<typeof PrepGradedOpenSchema>;
+
+export const gradeMcqItem = (userResponse: string | null, referenceAnswer: string): { score: number; aiFeedback: string } => {
+  const answer = userResponse?.trim();
+  if (!answer) return { score: 0, aiFeedback: `No answer selected. Correct answer: ${referenceAnswer}` };
+  if (answer.toLowerCase() === referenceAnswer.trim().toLowerCase()) {
+    return { score: 100, aiFeedback: "Correct." };
+  }
+  return { score: 0, aiFeedback: `Incorrect. Correct answer: ${referenceAnswer}` };
+};
+
+export const combineGrades = (
+  items: { id: string; questionType: string; referenceAnswer: string; userResponse: string | null }[],
+  openEvaluations: PrepGradedOpenOutput["evaluations"],
+) => {
+  const byId = new Map(openEvaluations.map((e) => [e.itemId, e]));
+  const grades = items.map((item) => {
+    if (item.questionType === "MCQ") {
+      return { itemId: item.id, ...gradeMcqItem(item.userResponse, item.referenceAnswer) };
+    }
+    if (!item.userResponse?.trim()) {
+      return { itemId: item.id, score: 0, aiFeedback: "No response submitted." };
+    }
+    const found = byId.get(item.id);
+    if (!found) {
+      return { itemId: item.id, score: 0, aiFeedback: "No grading feedback returned for this item." };
+    }
+    return { itemId: item.id, score: found.score, aiFeedback: found.aiFeedback };
+  });
+
+  const total = grades.reduce((acc, g) => acc + g.score, 0);
+  const overallScore = grades.length > 0 ? Math.round((total / grades.length) * 10) / 10 : 0;
+  return { grades, overallScore };
+};

@@ -12,3 +12,4 @@ prepRoutes.get("/sessions", validate(ListPrepSessionsQuerySchema, "query"), prep
 prepRoutes.post("/sessions", idempotency, validate(CreatePrepSessionSchema), prepController.createSession);
 prepRoutes.get("/sessions/:id", prepController.getSession);
 prepRoutes.patch("/sessions/:id/items/:itemId", validate(SavePrepResponseSchema), prepController.saveResponse);
+prepRoutes.post("/sessions/:id/submit", idempotency, prepController.submitSession);

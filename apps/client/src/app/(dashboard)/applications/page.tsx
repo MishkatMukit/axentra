@@ -11,6 +11,7 @@ import { ApplicationForm } from "@/features/applications/application-form";
 import { EditApplication } from "@/features/applications/edit-application";
 import { JOB_TYPE_LABEL, STATUS_LABEL, WORK_MODE_LABEL } from "@/features/applications/labels";
 import { StatusBadge } from "@/features/applications/status-badge";
+import { ViewSwitch } from "@/features/applications/view-switch";
 
 const LIMIT = 20;
 const filterClass = `h-9 w-auto text-[13px] ${controlClass}`;
@@ -42,9 +43,12 @@ export default function ApplicationsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-semibold">Applications</h1>
-        <Button onClick={() => setCreating(true)}>
-          <Plus aria-hidden className="size-4" /> New application
-        </Button>
+        <div className="flex items-center gap-3">
+          <ViewSwitch />
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden className="size-4" /> New application
+          </Button>
+        </div>
       </div>
 
       <div role="search" className="flex flex-wrap gap-2">

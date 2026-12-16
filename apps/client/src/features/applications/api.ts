@@ -4,6 +4,7 @@ import type {
   CreateApplicationInput,
   ListApplicationsQuery,
   UpdateApplicationInput,
+  JobStatus,
   UpdateStatusInput,
 } from "@axentra/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,33 @@ export const applicationKeys = {
   all: ["applications"] as const,
   list: (filters: ListFilters) => ["applications", "list", filters] as const,
   detail: (id: string) => ["applications", "detail", id] as const,
+  board: ["applications", "board"] as const,
+};
+
+// shortcut: the board shows the 100 most recent applications (API max page size); add paging per column if that is ever too few
+export const useBoard = () =>
+  useQuery({
+    queryKey: applicationKeys.board,
+    queryFn: async () => (await apiRequest<Application[]>("/applications?limit=100")).data ?? [],
+  });
+
+// Optimistic move: the card jumps column at once and snaps back if the API refuses
+export const useMoveApplication = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: JobStatus }) =>
+      api<ApplicationDetail>(`/applications/${id}/status`, { method: "PATCH", body: { status } }),
+    onMutate: async ({ id, status }) => {
+      await queryClient.cancelQueries({ queryKey: applicationKeys.board });
+      const previous = queryClient.getQueryData<Application[]>(applicationKeys.board);
+      queryClient.setQueryData<Application[]>(applicationKeys.board, (items) =>
+        items?.map((a) => (a.id === id ? { ...a, status } : a)),
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, context) => queryClient.setQueryData(applicationKeys.board, context?.previous),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: applicationKeys.all }),
+  });
 };
 
 export const useApplications = (filters: ListFilters) =>

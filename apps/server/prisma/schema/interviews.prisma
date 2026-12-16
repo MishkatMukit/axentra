@@ -1,0 +1,86 @@
+// interviews schema (spec section 4 & 5.5)
+
+enum InterviewMode {
+  GENERIC
+  TOPIC_BASED
+  JOB_POST_BASED
+
+  @@schema("interviews")
+}
+
+enum InterviewState {
+  PROVISIONED
+  LIVE
+  COMPLETED
+  EVALUATING
+  EVALUATED
+  FAILED
+
+  @@schema("interviews")
+}
+
+model MockInterview {
+  id                String         @id @default(cuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode              InterviewMode
+  persona           String         @default("Senior Software Engineer")
+  topic             String?
+  difficulty        String         @default("MEDIUM")
+  jobApplicationId  String?
+  resumeVersionId   String?
+  state             InterviewState @default(PROVISIONED)
+  voiceProvider     String
+  startedAt         DateTime?
+  lastHeartbeatAt   DateTime?
+  endedAt           DateTime?
+  durationSeconds   Int            @default(0)
+  targetDurationSec Int            @default(600)
+  storageProvider   String         @default("cloudinary")
+  audioObjectKey    String?
+  errorMessage      String?
+  createdAt         DateTime       @default(now())
+
+  turns      InterviewTurn[]
+  evaluation InterviewEvaluation?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([state, lastHeartbeatAt])
+  @@index([jobApplicationId])
+  @@schema("interviews")
+}
+
+model InterviewTurn {
+  id              String        @id @default(cuid())
+  interviewId     String
+  interview       MockInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  sequenceNumber  Int
+  speaker         String
+  transcriptText  String        @db.Text
+  startedOffsetMs Int
+  endedOffsetMs   Int?
+  createdAt       DateTime      @default(now())
+
+  @@unique([interviewId, sequenceNumber])
+  @@schema("interviews")
+}
+
+model InterviewEvaluation {
+  id                  String        @id @default(cuid())
+  interviewId         String        @unique
+  interview           MockInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  promptVersion       String
+  technicalScore      Int
+  problemSolvingScore Int
+  communicationScore  Int
+  clarityScore        Int
+  jdRelevanceScore    Int
+  overallScore        Float
+  skillBreakdownJson  Json
+  strengths           String[]
+  weaknesses          String[]
+  improvementPlanMd   String        @db.Text
+  createdAt           DateTime      @default(now())
+
+  @@schema("interviews")
+}

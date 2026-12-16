@@ -1,0 +1,129 @@
+import RedisMock from "ioredis-mock";
+import { randomUUID } from "node:crypto";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../app.js";
+import { prisma } from "../../config/prisma.js";
+import { voiceSession } from "../../infrastructure/ai/index.js";
+import { signAccessToken } from "../../infrastructure/auth/jwt.js";
+import { consumeWsTicket } from "./wsTicket.js";
+
+vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
+vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
+vi.mock("../../infrastructure/ai/index.js", () => ({
+  llm: { generateStructured: vi.fn() },
+  voiceSession: { provider: "GEMINI_LIVE", mintEphemeralSession: vi.fn() },
+}));
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integration)", () => {
+  const app = createApp();
+  const prefix = `it-${randomUUID().slice(0, 8)}`;
+  let aliceId: string;
+  let aliceToken: string;
+  let bobToken: string;
+
+  const authAs = (token: string) => ({
+    get: (path: string) => request(app).get(`/api/v1${path}`).set("Authorization", `Bearer ${token}`),
+    post: (path: string, body: object, idem = randomUUID()) =>
+      request(app).post(`/api/v1${path}`).set("Authorization", `Bearer ${token}`).set("Idempotency-Key", idem).send(body),
+  });
+
+  beforeAll(async () => {
+    const alice = await prisma.user.create({ data: { email: `${prefix}-alice@axentra.test`, profile: { create: { fullName: "Alice" } } } });
+    const bob = await prisma.user.create({ data: { email: `${prefix}-bob@axentra.test`, profile: { create: { fullName: "Bob" } } } });
+    aliceId = alice.id;
+    aliceToken = await signAccessToken(alice.id);
+    bobToken = await signAccessToken(bob.id);
+  });
+
+  beforeEach(() => {
+    vi.mocked(voiceSession.mintEphemeralSession).mockReset();
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
+    await prisma.$disconnect();
+  });
+
+  it("provisions an interview with JD + CV highlights, returns token and single-use ticket", async () => {
+    const appId = (
+      await authAs(aliceToken).post("/applications", {
+        companyName: "ScaleCo",
+        position: "Staff Backend Engineer",
+        appliedDate: "2026-12-10",
+        jobType: "FULL_TIME",
+        location: "Remote",
+        jobDescriptionRaw: "Lead Go and PostgreSQL infrastructure.",
+      })
+    ).body.data.id as string;
+
+    const doc = await prisma.resumeDocument.create({
+      data: {
+        userId: aliceId,
+        title: "Master",
+        versions: {
+          create: {
+            versionNumber: 1,
+            structuredJson: {
+              basics: { fullName: "Alice", email: "", phone: "", location: "", links: [] },
+              summary: "Distributed systems engineer.",
+              skills: [{ category: "Backend", items: ["Go", "PostgreSQL"] }],
+              experience: [
+                {
+                  id: "exp_1",
+                  company: "Acme",
+                  role: "Senior Engineer",
+                  startDate: "2023-01",
+                  endDate: "Present",
+                  bullets: [{ bulletId: "exp_1_b1", text: "Scaled Go ingestion workers." }],
+                },
+              ],
+              projects: [],
+              education: [],
+            },
+          },
+        },
+      },
+      include: { versions: true },
+    });
+    const resumeVersionId = doc.versions[0]!.id;
+
+    vi.mocked(voiceSession.mintEphemeralSession).mockResolvedValue({
+      provider: "GEMINI_LIVE",
+      model: "gemini-4-live",
+      ephemeralToken: "auth_tokens/live_abc",
+      expiresAt: "2030-01-01T00:00:00.000Z",
+      voiceName: "Puck",
+    });
+
+    // Rejects another user's application or resume version
+    expect((await authAs(bobToken).post("/interviews", { mode: "JOB_POST_BASED", jobApplicationId: appId })).status).toBe(404);
+    expect((await authAs(bobToken).post("/interviews", { mode: "GENERIC", resumeVersionId })).status).toBe(404);
+
+    const provisioned = await authAs(aliceToken).post("/interviews", {
+      mode: "JOB_POST_BASED",
+      persona: "Principal Distributed Systems Engineer",
+      jobApplicationId: appId,
+      resumeVersionId,
+      targetDurationSec: 600,
+    });
+    expect(provisioned.status).toBe(201);
+    const { interview, voiceSession: vs, wsTicket } = provisioned.body.data;
+    expect(interview.state).toBe("PROVISIONED");
+    expect(vs.ephemeralToken).toBe("auth_tokens/live_abc");
+    expect(wsTicket).toMatch(/^[\w-]{32}$/);
+
+    const promptArg = vi.mocked(voiceSession.mintEphemeralSession).mock.calls[0]![0].systemInstruction;
+    expect(promptArg).toContain("Principal Distributed Systems Engineer");
+    expect(promptArg).toContain("ScaleCo");
+    expect(promptArg).toContain("Scaled Go ingestion workers.");
+
+    // Single-use WS ticket succeeds once and fails on second use
+    expect(await consumeWsTicket(wsTicket, interview.id)).toEqual({ userId: aliceId, interviewId: interview.id });
+    expect(await consumeWsTicket(wsTicket, interview.id)).toBeNull();
+
+    // Ownership checks on GET
+    expect((await authAs(aliceToken).get(`/interviews/${interview.id}`)).status).toBe(200);
+    expect((await authAs(bobToken).get(`/interviews/${interview.id}`)).status).toBe(404);
+  });
+});

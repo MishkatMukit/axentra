@@ -15,6 +15,8 @@ const envSchema = z.object({
   // Optional until the key exists; AI features answer 503 without it
   GEMINI_API_KEY: z.string().optional().transform((v) => v || undefined),
   GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GEMINI_VOICE_MODEL: z.string().min(1).default("gemini-4-live"),
+  GEMINI_VOICE_NAME: z.string().min(1).default("Puck"),
   AI_DAILY_BUDGET_USD: z.coerce.number().positive().default(2),
   // Optional until the Cloudinary account exists; PDF builds and downloads answer 503 without them
   CLOUDINARY_CLOUD_NAME: z.string().optional().transform((v) => v || undefined),
@@ -45,6 +47,8 @@ const config = {
   ai: {
     gemini_api_key: parsed.data.GEMINI_API_KEY,
     gemini_model: parsed.data.GEMINI_MODEL,
+    gemini_voice_model: parsed.data.GEMINI_VOICE_MODEL,
+    gemini_voice_name: parsed.data.GEMINI_VOICE_NAME,
     daily_budget_usd: parsed.data.AI_DAILY_BUDGET_USD,
   },
   cloudinary: {

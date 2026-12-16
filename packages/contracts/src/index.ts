@@ -8,3 +8,4 @@ export * from "./applications/applications.ts";
 export * from "./habits/habits.ts";
 export * from "./resumes/resumes.ts";
 export * from "./prep/prep.ts";
+export * from "./interviews/interviews.ts";

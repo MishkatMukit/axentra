@@ -1,10 +1,9 @@
 import httpStatus from "http-status";
 import type { z } from "zod";
-import config from "../../config/index.js";
 import { logger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.js";
-import { redis } from "../../config/redis.js";
 import { AppError } from "../../shared/errors.js";
+import { assertAiBudget, recordAiSpend } from "./budget.js";
 
 export type LlmCompletion = { text: string; inputTokens: number; outputTokens: number };
 
@@ -27,27 +26,6 @@ export type GenerateStructuredInput<T> = {
 
 export type ReasoningLlmPort = { generateStructured: <T>(input: GenerateStructuredInput<T>) => Promise<T> };
 
-// One global counter per UTC day (spec section 9 daily spend budget)
-const spendKey = () => `ai:spend:${new Date().toISOString().slice(0, 10)}`;
-
-const assertBudget = async () => {
-  let spent: number;
-  try {
-    spent = Number((await redis.get(spendKey())) ?? 0);
-  } catch {
-    // Fail closed: without the counter there is no spending cap
-    throw new AppError("AI is temporarily unavailable", httpStatus.SERVICE_UNAVAILABLE);
-  }
-  if (spent >= config.ai.daily_budget_usd) {
-    throw new AppError("Daily AI budget reached, try again tomorrow", httpStatus.TOO_MANY_REQUESTS);
-  }
-};
-
-const recordSpend = async (usd: number) => {
-  const key = spendKey();
-  await redis.multi().incrbyfloat(key, usd).expire(key, 2 * 24 * 60 * 60).exec();
-};
-
 const parseOutput = <T>(text: string, schema: z.ZodType<T>): { data: T } | { error: string } => {
   let json: unknown;
   try {
@@ -68,7 +46,7 @@ export const createLlm = (getProvider: () => LlmProvider): ReasoningLlmPort => (
 
     // First try plus one self-correction retry that tells the model what was wrong (spec section 8)
     for (let attempt = 1; attempt <= 2; attempt++) {
-      await assertBudget();
+      await assertAiBudget();
       const started = Date.now();
       let completion: LlmCompletion | undefined;
       let parsed: { data: T } | { error: string } = { error: "provider call failed" };
@@ -78,7 +56,7 @@ export const createLlm = (getProvider: () => LlmProvider): ReasoningLlmPort => (
       } finally {
         const cost = completion ? provider.costUsd(completion.inputTokens, completion.outputTokens) : 0;
         await Promise.all([
-          cost > 0 && recordSpend(cost),
+          cost > 0 && recordAiSpend(cost),
           prisma.aiExecutionLog.create({
             data: {
               userId: input.userId,

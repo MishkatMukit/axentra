@@ -8,6 +8,7 @@ import { habitsRoutes } from "./modules/habits/habits.routes.js";
 import { resumesRoutes } from "./modules/resumes/resumes.routes.js";
 import { healthRoutes } from "./modules/health/health.routes.js";
 import { identityRoutes } from "./modules/identity/identity.routes.js";
+import { interviewsRoutes } from "./modules/interviews/interviews.routes.js";
 import { prepRoutes } from "./modules/prep/prep.routes.js";
 import { profileRoutes } from "./modules/profile/profile.routes.js";
 import { globalErrorHandler } from "./shared/middleware/globalErrorHandler.js";
@@ -31,6 +32,7 @@ export const createApp = () => {
   app.use("/api/v1/habits", habitsRoutes);
   app.use("/api/v1/resumes", resumesRoutes);
   app.use("/api/v1/prep", prepRoutes);
+  app.use("/api/v1/interviews", interviewsRoutes);
 
   app.use(notFound);
   app.use(globalErrorHandler);

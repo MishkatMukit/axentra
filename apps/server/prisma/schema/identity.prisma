@@ -32,6 +32,7 @@ model User {
   resumeDocuments  ResumeDocument[]
   resumeTailorRuns ResumeTailorRun[]
   prepSessions     PrepSession[]
+  mockInterviews   MockInterview[]
   aiExecutionLogs  AiExecutionLog[]
 
   @@index([authProvider])

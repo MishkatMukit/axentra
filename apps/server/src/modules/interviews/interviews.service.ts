@@ -15,6 +15,7 @@ import config from "../../config/index.js";
 import { voiceSession } from "../../infrastructure/ai/index.js";
 import { compileInterviewerInstruction } from "../../infrastructure/ai/prompts/interviewSystem.js";
 import { AppError } from "../../shared/errors.js";
+import { publish } from "../../shared/event-bus.js";
 import { applicationsFacade } from "../applications/index.js";
 import { resumesFacade } from "../resumes/index.js";
 import { type InterviewDetailRow, type InterviewListRow, interviewsRepository } from "./interviews.repository.js";
@@ -147,4 +148,12 @@ const get = async (userId: string, id: string): Promise<InterviewDetail> => {
   return toInterviewDetail(row);
 };
 
-export const interviewsService = { provision, list, get };
+const end = async (userId: string, id: string): Promise<InterviewDetail> => {
+  const res = await interviewsRepository.markCompleted(userId, id);
+  if (res.kind === "NOT_FOUND") throw new AppError("Interview not found", httpStatus.NOT_FOUND);
+  if (res.kind === "CONFLICT") throw new AppError("Interview has already ended", httpStatus.CONFLICT);
+  await publish("interview.completed", { userId, interviewId: id });
+  return toInterviewDetail(res.row);
+};
+
+export const interviewsService = { provision, list, get, end };

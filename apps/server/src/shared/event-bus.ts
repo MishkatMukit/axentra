@@ -10,6 +10,8 @@ export type DomainEvents = {
   "prep.session_requested": { userId: string; sessionId: string };
   "prep.session_submitted": { userId: string; sessionId: string };
   "prep.session_graded": { userId: string; sessionId: string };
+  "interview.completed": { userId: string; interviewId: string };
+  "interview.evaluated": { userId: string; interviewId: string };
   "habit.day_updated": { userId: string; habitId: string; localDate: string };
 };
 export type EventName = keyof DomainEvents;
@@ -23,6 +25,8 @@ export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | nul
   "prep.session_requested": { queue: "ai-heavy", job: "prep.generate_session" },
   "prep.session_submitted": { queue: "ai-heavy", job: "prep.grade_session" },
   "prep.session_graded": null,
+  "interview.completed": { queue: "ai-heavy", job: "interviews.evaluate" },
+  "interview.evaluated": null,
   "habit.day_updated": null,
 };
 

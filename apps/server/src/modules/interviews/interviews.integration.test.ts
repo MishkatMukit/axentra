@@ -3,9 +3,12 @@ import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
+import { logger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.js";
-import { voiceSession } from "../../infrastructure/ai/index.js";
+import { llm, voiceSession } from "../../infrastructure/ai/index.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
+import { publish } from "../../shared/event-bus.js";
+import { interviewsJobs } from "./interviews.jobs.js";
 import { consumeWsTicket } from "./wsTicket.js";
 
 vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
@@ -36,11 +39,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
     bobToken = await signAccessToken(bob.id);
   });
 
+  const evaluateJob = interviewsJobs["interviews.evaluate"]!;
+
   beforeEach(() => {
+    vi.mocked(publish).mockClear();
+    vi.mocked(llm.generateStructured).mockReset();
     vi.mocked(voiceSession.mintEphemeralSession).mockReset();
   });
 
   afterAll(async () => {
+    await prisma.skillTag.deleteMany({ where: { slug: { startsWith: prefix } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
     await prisma.$disconnect();
   });
@@ -125,5 +133,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
     // Ownership checks on GET
     expect((await authAs(aliceToken).get(`/interviews/${interview.id}`)).status).toBe(200);
     expect((await authAs(bobToken).get(`/interviews/${interview.id}`)).status).toBe(404);
+
+    // Seed turns and verify end -> evaluation -> interview.evaluated
+    await prisma.interviewTurn.createMany({
+      data: [
+        { interviewId: interview.id, sequenceNumber: 1, speaker: "INTERVIEWER", transcriptText: "How do you scale Go workers?", startedOffsetMs: 500 },
+        { interviewId: interview.id, sequenceNumber: 2, speaker: "CANDIDATE", transcriptText: "Bounded worker pools with PostgreSQL SKIP LOCKED.", startedOffsetMs: 4000 },
+      ],
+    });
+    vi.mocked(publish).mockClear();
+    const ended = await authAs(aliceToken).post(`/interviews/${interview.id}/end`, {});
+    expect(ended.status).toBe(202);
+    expect(ended.body.data.state).toBe("COMPLETED");
+    expect(publish).toHaveBeenCalledWith("interview.completed", { userId: aliceId, interviewId: interview.id });
+    expect((await authAs(aliceToken).post(`/interviews/${interview.id}/end`, {})).status).toBe(409);
+
+    vi.mocked(llm.generateStructured).mockResolvedValue({
+      technicalScore: 90,
+      problemSolvingScore: 80,
+      communicationScore: 85,
+      clarityScore: 80,
+      jdRelevanceScore: 90,
+      skillBreakdown: [{ skillName: `${prefix} Go`, score: 90, note: "Solid concurrency and DB queue knowledge." }],
+      strengths: ["Practical concurrency design"],
+      weaknesses: ["Could detail backpressure metrics"],
+      improvementPlanMd: "- Review bounded queue backpressure alerting.",
+    });
+    vi.mocked(publish).mockClear();
+    await evaluateJob.run({ userId: aliceId, interviewId: interview.id }, logger);
+
+    expect(publish).toHaveBeenCalledWith("interview.evaluated", { userId: aliceId, interviewId: interview.id });
+    const evaluated = await authAs(aliceToken).get(`/interviews/${interview.id}`);
+    expect(evaluated.body.data.state).toBe("EVALUATED");
+    // 0.35*90 + 0.25*80 + 0.15*85 + 0.15*90 + 0.10*80 = 31.5 + 20 + 12.75 + 13.5 + 8 = 85.75 -> 85.8
+    expect(evaluated.body.data.evaluation.overallScore).toBe(85.8);
+    expect(evaluated.body.data.evaluation.strengths).toEqual(["Practical concurrency design"]);
   });
 });

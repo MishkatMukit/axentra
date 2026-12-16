@@ -4,12 +4,13 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { use } from "react";
 import { Button } from "@/components/ui/button";
-import { useInterview } from "@/features/interviews/api";
+import { useEndInterview, useInterview } from "@/features/interviews/api";
 import { VoicePrompt } from "@/features/interviews/voice-prompt";
 
 export default function InterviewSessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const interview = useInterview(id);
+  const endInterview = useEndInterview(id);
 
   if (interview.isPending) {
     return <div role="status" aria-label="Loading interview" className="h-96 max-w-4xl animate-pulse rounded-lg bg-border/60" />;
@@ -32,7 +33,14 @@ export default function InterviewSessionPage({ params }: { params: Promise<{ id:
         <ArrowLeft aria-hidden className="size-3.5" /> Interviews
       </Link>
       {interview.data.state === "PROVISIONED" || interview.data.state === "LIVE" ? (
-        <VoicePrompt interview={interview.data} />
+        <>
+          <VoicePrompt interview={interview.data} ending={endInterview.isPending} onEnded={() => endInterview.mutate()} />
+          {endInterview.isError && (
+            <p role="alert" className="text-[13px] text-status-danger">
+              {endInterview.error.message}
+            </p>
+          )}
+        </>
       ) : (
         <div className="rounded-lg border border-border bg-surface p-6">
           <h1 className="font-display text-lg font-semibold">Interview {interview.data.state.toLowerCase()}</h1>

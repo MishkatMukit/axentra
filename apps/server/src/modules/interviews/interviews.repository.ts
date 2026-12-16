@@ -1,4 +1,4 @@
-import type { InterviewDifficulty, InterviewMode, ListInterviewsQuery } from "@axentra/contracts";
+import type { InterviewDifficulty, InterviewMode, InterviewSkillBreakdown, ListInterviewsQuery } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
@@ -123,6 +123,103 @@ const recordHeartbeat = async (userId: string, interviewId: string, clientElapse
   return { durationSeconds, targetDurationSec: row.targetDurationSec };
 };
 
+const markCompleted = (userId: string, id: string) =>
+  prisma.$transaction(async (tx) => {
+    const existing = await tx.mockInterview.findFirst({
+      where: owned(userId, id),
+      select: { id: true, state: true, startedAt: true, durationSeconds: true, targetDurationSec: true },
+    });
+    if (!existing) return { kind: "NOT_FOUND" as const };
+    if (existing.state !== "PROVISIONED" && existing.state !== "LIVE") return { kind: "CONFLICT" as const };
+
+    const now = new Date();
+    const serverElapsed = existing.startedAt ? Math.max(0, Math.floor((now.getTime() - existing.startedAt.getTime()) / 1000)) : 0;
+    const durationSeconds = Math.min(existing.targetDurationSec * 2, Math.max(existing.durationSeconds, serverElapsed));
+
+    const { count } = await tx.mockInterview.updateMany({
+      where: { ...owned(userId, id), state: { in: ["PROVISIONED", "LIVE"] } },
+      data: { state: "COMPLETED", endedAt: now, durationSeconds, errorMessage: null },
+    });
+    if (count !== 1) return { kind: "CONFLICT" as const };
+
+    const updated = await tx.mockInterview.findUniqueOrThrow({
+      where: { id },
+      include: { turns: { orderBy: { sequenceNumber: "asc" } }, evaluation: true },
+    });
+    return { kind: "OK" as const, row: updated };
+  });
+
+const claimForEvaluation = async (userId: string, id: string) => {
+  const { count } = await prisma.mockInterview.updateMany({
+    where: { ...owned(userId, id), state: { in: ["COMPLETED", "EVALUATING", "EVALUATED", "FAILED"] } },
+    data: { state: "EVALUATING", errorMessage: null },
+  });
+  if (count !== 1) return null;
+  return findDetail(userId, id);
+};
+
+const saveEvaluation = (
+  userId: string,
+  interviewId: string,
+  data: {
+    promptVersion: string;
+    technicalScore: number;
+    problemSolvingScore: number;
+    communicationScore: number;
+    clarityScore: number;
+    jdRelevanceScore: number;
+    overallScore: number;
+    skillBreakdown: InterviewSkillBreakdown[];
+    strengths: string[];
+    weaknesses: string[];
+    improvementPlanMd: string;
+  },
+) =>
+  prisma.$transaction(async (tx) => {
+    const { count } = await tx.mockInterview.updateMany({
+      where: { ...owned(userId, interviewId), state: "EVALUATING" },
+      data: { state: "EVALUATED", errorMessage: null },
+    });
+    if (count !== 1) return false;
+    await tx.interviewEvaluation.upsert({
+      where: { interviewId },
+      create: {
+        interviewId,
+        promptVersion: data.promptVersion,
+        technicalScore: data.technicalScore,
+        problemSolvingScore: data.problemSolvingScore,
+        communicationScore: data.communicationScore,
+        clarityScore: data.clarityScore,
+        jdRelevanceScore: data.jdRelevanceScore,
+        overallScore: data.overallScore,
+        skillBreakdownJson: data.skillBreakdown as unknown as Prisma.InputJsonValue,
+        strengths: data.strengths,
+        weaknesses: data.weaknesses,
+        improvementPlanMd: data.improvementPlanMd,
+      },
+      update: {
+        promptVersion: data.promptVersion,
+        technicalScore: data.technicalScore,
+        problemSolvingScore: data.problemSolvingScore,
+        communicationScore: data.communicationScore,
+        clarityScore: data.clarityScore,
+        jdRelevanceScore: data.jdRelevanceScore,
+        overallScore: data.overallScore,
+        skillBreakdownJson: data.skillBreakdown as unknown as Prisma.InputJsonValue,
+        strengths: data.strengths,
+        weaknesses: data.weaknesses,
+        improvementPlanMd: data.improvementPlanMd,
+      },
+    });
+    return true;
+  });
+
+const failEvaluation = (userId: string, id: string, errorMessage: string) =>
+  prisma.mockInterview.updateMany({
+    where: { ...owned(userId, id), state: { in: ["COMPLETED", "EVALUATING"] } },
+    data: { state: "FAILED", errorMessage: errorMessage.slice(0, 500) },
+  });
+
 export type InterviewDetailRow = NonNullable<Awaited<ReturnType<typeof findDetail>>>;
 export type InterviewListRow = Awaited<ReturnType<typeof listInterviews>>["rows"][number];
 
@@ -134,4 +231,8 @@ export const interviewsRepository = {
   markLive,
   upsertTurn,
   recordHeartbeat,
+  markCompleted,
+  claimForEvaluation,
+  saveEvaluation,
+  failEvaluation,
 };

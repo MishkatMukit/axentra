@@ -33,4 +33,13 @@ const get = catchAsync(async (req, res) => {
   });
 });
 
-export const interviewsController = { provision, list, get };
+const end = catchAsync(async (req, res) => {
+  sendResponse<InterviewDetail>(res, {
+    success: true,
+    statusCode: httpStatus.ACCEPTED,
+    message: "Interview ended; evaluation queued",
+    data: await interviewsService.end(req.user!.id, String(req.params.id)),
+  });
+});
+
+export const interviewsController = { provision, list, get, end };

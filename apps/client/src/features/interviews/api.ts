@@ -44,3 +44,14 @@ export const useProvisionInterview = () => {
     },
   });
 };
+
+export const useEndInterview = (id: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<InterviewDetail>(`/interviews/${id}/end`, { method: "POST" }),
+    onSuccess: (interview) => {
+      queryClient.setQueryData(interviewKeys.detail(id), interview);
+      return queryClient.invalidateQueries({ queryKey: interviewKeys.list() });
+    },
+  });
+};

@@ -1,0 +1,69 @@
+import type { CreateApplicationInput, ListApplicationsQuery, UpdateApplicationInput } from "@axentra/contracts";
+import { prisma } from "../../config/prisma.js";
+import type { Prisma } from "../../generated/prisma/client.js";
+
+const toDate = (d: string) => new Date(`${d}T00:00:00.000Z`);
+
+// Every query is scoped by owner and hides soft-deleted rows (spec section 8, IDOR protection)
+const owned = (userId: string, id?: string): Prisma.JobApplicationWhereInput => ({ userId, deletedAt: null, ...(id && { id }) });
+
+const create = (userId: string, input: CreateApplicationInput) =>
+  prisma.jobApplication.create({
+    data: {
+      ...input,
+      userId,
+      appliedDate: toDate(input.appliedDate),
+      // The first history row records the starting status, so the funnel sees every application
+      statusHistory: { create: { fromStatus: null, toStatus: input.status } },
+    },
+  });
+
+const list = async (userId: string, { page, limit, status, jobType, workMode, q }: ListApplicationsQuery) => {
+  const where: Prisma.JobApplicationWhereInput = {
+    ...owned(userId),
+    ...(status && { status }),
+    ...(jobType && { jobType }),
+    ...(workMode && { workMode }),
+    ...(q && {
+      OR: [
+        { companyName: { contains: q, mode: "insensitive" } },
+        { position: { contains: q, mode: "insensitive" } },
+      ],
+    }),
+  };
+  const [rows, total] = await prisma.$transaction([
+    prisma.jobApplication.findMany({
+      where,
+      orderBy: [{ appliedDate: "desc" }, { createdAt: "desc" }],
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.jobApplication.count({ where }),
+  ]);
+  return { rows, total };
+};
+
+const findById = (userId: string, id: string) =>
+  prisma.jobApplication.findFirst({
+    where: owned(userId, id),
+    include: { statusHistory: { orderBy: { changedAt: "asc" } } },
+  });
+
+// Returns false when the row does not exist for this user
+const update = async (userId: string, id: string, input: UpdateApplicationInput) => {
+  const { count } = await prisma.jobApplication.updateMany({
+    where: owned(userId, id),
+    data: { ...input, ...(input.appliedDate && { appliedDate: toDate(input.appliedDate) }) },
+  });
+  return count === 1;
+};
+
+const softDelete = async (userId: string, id: string) => {
+  const { count } = await prisma.jobApplication.updateMany({ where: owned(userId, id), data: { deletedAt: new Date() } });
+  return count === 1;
+};
+
+export type ApplicationRow = Awaited<ReturnType<typeof create>>;
+export type ApplicationDetailRow = NonNullable<Awaited<ReturnType<typeof findById>>>;
+
+export const applicationsRepository = { create, list, findById, update, softDelete };

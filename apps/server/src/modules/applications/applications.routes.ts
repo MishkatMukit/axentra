@@ -1,0 +1,15 @@
+import { CreateApplicationSchema, ListApplicationsQuerySchema, UpdateApplicationSchema } from "@axentra/contracts";
+import { Router } from "express";
+import { auth } from "../../shared/middleware/auth.js";
+import { validate } from "../../shared/middleware/validate.js";
+import { applicationsController } from "./applications.controller.js";
+
+export const applicationsRoutes = Router();
+
+applicationsRoutes.use(auth);
+applicationsRoutes.get("/", validate(ListApplicationsQuerySchema, "query"), applicationsController.list);
+applicationsRoutes.post("/", validate(CreateApplicationSchema), applicationsController.create);
+// Static segments (e.g. /funnel) must be registered above this line (spec section 7)
+applicationsRoutes.get("/:id", applicationsController.get);
+applicationsRoutes.patch("/:id", validate(UpdateApplicationSchema), applicationsController.update);
+applicationsRoutes.delete("/:id", applicationsController.remove);

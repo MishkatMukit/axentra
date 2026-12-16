@@ -1,0 +1,75 @@
+enum JobStatus {
+  SAVED
+  APPLIED
+  SCREENING
+  OA_ASSIGNMENT
+  TECHNICAL_INTERVIEW
+  FINAL_INTERVIEW
+  OFFER
+  REJECTED
+  WITHDRAWN
+  GHOSTED
+
+  @@schema("applications")
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  INTERNSHIP
+  CONTRACT
+  FREELANCE
+
+  @@schema("applications")
+}
+
+enum WorkMode {
+  REMOTE
+  HYBRID
+  ONSITE
+
+  @@schema("applications")
+}
+
+model JobApplication {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName       String
+  position          String
+  appliedDate       DateTime  @db.Date
+  status            JobStatus @default(APPLIED)
+  jobType           JobType
+  workMode          WorkMode  @default(ONSITE)
+  location          String
+  jobUrl            String?
+  salaryRange       String?
+  jobDescriptionRaw String?   @db.Text
+  parsedJdJson      Json?
+  notes             String?   @db.Text
+
+  // FK to resumes.ResumeVersion is added with the resumes schema (plan step 3.4)
+  resumeVersionId String?
+
+  statusHistory ApplicationStatusHistory[]
+  deletedAt     DateTime?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  @@index([userId, status, appliedDate(sort: Desc)])
+  @@index([userId, companyName])
+  @@schema("applications")
+}
+
+model ApplicationStatusHistory {
+  id               String         @id @default(cuid())
+  jobApplicationId String
+  jobApplication   JobApplication @relation(fields: [jobApplicationId], references: [id], onDelete: Cascade)
+  fromStatus       JobStatus?
+  toStatus         JobStatus
+  note             String?
+  changedAt        DateTime       @default(now())
+
+  @@index([jobApplicationId, changedAt])
+  @@schema("applications")
+}

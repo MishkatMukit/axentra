@@ -6,7 +6,7 @@ model Profile {
   fullName    String
   avatarUrl   String? // Seeded from Google photo on OAuth signup or custom Cloudinary URL
   headline    String? // e.g., "Full-Stack & Backend Engineer"
-  bio         String? @db.Text
+  bio         String?  @db.Text
   location    String?
   targetRoles String[] // e.g., ["Backend Engineer", "Full-Stack Engineer"]
 

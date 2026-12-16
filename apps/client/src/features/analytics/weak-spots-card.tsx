@@ -12,9 +12,9 @@ import { useSkillMasteries } from "./api";
 const MAX_WEAK_SPOTS = 5;
 
 const barTone = (score: number) => {
-  if (score < 60) return "bg-status-danger";
-  if (score < 80) return "bg-status-warning";
-  return "bg-mint-500";
+  if (score < 60) return { bar: "bg-status-danger", dot: "bg-status-danger" };
+  if (score < 80) return { bar: "bg-status-warning", dot: "bg-status-warning" };
+  return { bar: "bg-mint-500", dot: "bg-mint-500" };
 };
 
 export function WeakSpotsCard() {
@@ -54,15 +54,18 @@ export function WeakSpotsCard() {
     <section aria-labelledby="weak-spots-title" className="flex flex-col justify-between rounded-lg border border-border bg-surface p-5">
       <div>
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="weak-spots-title" className="font-display text-lg font-semibold">
-              Weak-spot skills
-            </h2>
-            <p className="text-[13px] text-text-muted">Lowest EWMA mastery tags, ready for one-click focused drills.</p>
+          <div className="flex items-center gap-2.5">
+            <span className="h-4 w-1 rounded-full bg-mint-500" aria-hidden="true" />
+            <div>
+              <h2 id="weak-spots-title" className="font-display text-[15px] font-semibold text-ink-950">
+                Weak-spot skills
+              </h2>
+              <p className="text-[12px] text-text-muted">Lowest EWMA tags with one-click focused topic drills</p>
+            </div>
           </div>
           {totalCount > 0 && (
-            <span className="shrink-0 text-[12px] font-medium tabular-nums text-text-muted">
-              {totalCount} {totalCount === 1 ? "skill" : "skills"}
+            <span className="shrink-0 rounded border border-border bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-950">
+              {totalCount} tracked
             </span>
           )}
         </div>
@@ -74,7 +77,7 @@ export function WeakSpotsCard() {
         )}
 
         {skills.isPending ? (
-          <div role="status" aria-label="Loading skill mastery" className="mt-4 h-40 animate-pulse rounded-md bg-surface-muted" />
+          <div role="status" aria-label="Loading skill mastery" className="mt-4 h-44 animate-pulse rounded-md bg-surface-muted" />
         ) : skills.isError ? (
           <div role="alert" className="mt-4 flex items-center gap-3 text-[13px] text-status-danger">
             Could not load skills: {skills.error.message}
@@ -84,7 +87,7 @@ export function WeakSpotsCard() {
           </div>
         ) : items.length === 0 ? (
           <p className="mt-4 text-[13px] text-text-muted">
-            Skill mastery tracks automatically as you finish{" "}
+            Skill mastery tracks automatically as you complete{" "}
             <Link href="/prep" className="font-medium text-mint-700 underline-offset-2 hover:underline">
               prep drills
             </Link>{" "}
@@ -99,21 +102,28 @@ export function WeakSpotsCard() {
             {items.map((skill) => {
               const clamped = Math.max(0, Math.min(100, skill.ewmaScore));
               const isLaunching = launchingSlug === skill.skillTagSlug && createSession.isPending;
+              const tone = barTone(clamped);
 
               return (
-                <li key={skill.skillTagSlug} className="flex items-center justify-between gap-4 rounded-md border border-border bg-surface-muted/30 p-3">
+                <li
+                  key={skill.skillTagSlug}
+                  className="flex items-center justify-between gap-4 rounded-md border border-border bg-surface-muted/35 p-3"
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-[13px] font-semibold text-ink-950">{skill.displayName}</span>
-                      <span className="shrink-0 text-[12px] font-medium tabular-nums text-ink-950">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="flex min-w-0 items-center gap-2 font-semibold text-ink-950">
+                        <span className={`h-2 w-2 shrink-0 rounded-xs ${tone.dot}`} aria-hidden="true" />
+                        <span className="truncate">{skill.displayName}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-ink-950">
                         {skill.ewmaScore.toFixed(1)}
-                        <span className="text-text-muted"> / 100</span>
+                        <span className="font-normal text-text-muted"> / 100</span>
                       </span>
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
-                      <div className={`h-full rounded-full ${barTone(clamped)}`} style={{ width: `${clamped}%` }} />
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                      <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${clamped}%` }} />
                     </div>
-                    <p className="mt-1 text-[11px] tabular-nums text-text-muted">
+                    <p className="mt-1.5 text-[11px] tabular-nums text-text-muted">
                       {skill.sampleCount} {skill.sampleCount === 1 ? "sample" : "samples"}
                     </p>
                   </div>
@@ -126,7 +136,7 @@ export function WeakSpotsCard() {
                     aria-label={`Drill ${skill.displayName}`}
                     onClick={() => launchTopicDrill(skill)}
                   >
-                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <BookOpen className="h-3.5 w-3.5 text-mint-700" aria-hidden="true" />
                     {isLaunching ? "Starting…" : "Drill"}
                   </Button>
                 </li>

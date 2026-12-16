@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { useToday } from "@/features/habits/api";
 import { CreateHabit } from "@/features/habits/create-habit";
+import { HabitsNav } from "@/features/habits/habits-nav";
 import { TodayHabitRow } from "@/features/habits/today-habit";
 
 const longDate = (d: string) =>
@@ -23,9 +24,12 @@ export default function HabitsTodayPage() {
           {/* The habit day, which may still be "yesterday" after midnight until the cutoff */}
           {today.data && <p className="text-[13px] text-text-muted">{longDate(today.data.localDate)}</p>}
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <Plus aria-hidden className="size-4" /> New habit
-        </Button>
+        <div className="flex items-center gap-3">
+          <HabitsNav />
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden className="size-4" /> New habit
+          </Button>
+        </div>
       </div>
 
       {today.isPending ? (

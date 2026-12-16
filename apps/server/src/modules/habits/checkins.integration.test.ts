@@ -105,6 +105,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("habit check-ins (integration)",
     }
   });
 
+  it("serves a 12-week matrix from one rollup query", async () => {
+    const id = await newHabit({ trackingMode: "BINARY" });
+    await checkIn(id);
+    const spy = vi.spyOn(prisma.habitDailyRollup, "findMany");
+
+    const res = await request(app).get("/api/v1/habits/matrix").set("Authorization", `Bearer ${token}`);
+    const calls = spy.mock.calls.length;
+    spy.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(calls).toBe(1);
+    const row = res.body.data.habits.find((h: { habit: { id: string } }) => h.habit.id === id);
+    expect(row.days).toHaveLength(84);
+    expect(row.days.at(-1)).toMatchObject({ date: res.body.data.today, status: "COMPLETED" });
+    expect(row.currentStreak).toBe(1);
+
+    const tooLong = await request(app).get("/api/v1/habits/matrix?from=2026-01-01&to=2026-12-01").set("Authorization", `Bearer ${token}`);
+    expect(tooLong.status).toBe(400);
+  });
+
   it("requires an Idempotency-Key", async () => {
     const id = await newHabit({ trackingMode: "BINARY" });
     const res = await request(app).post(`/api/v1/habits/${id}/check-ins`).set("Authorization", `Bearer ${token}`).send({});

@@ -85,7 +85,11 @@ const dayActivity = async (userId: string, localDate: string) => {
   return { checkIns, rollups };
 };
 
+// The matrix reads rollups only: one indexed range query (userId, localDate) for every habit
+const rollupsBetween = (userId: string, from: string, to: string) =>
+  prisma.habitDailyRollup.findMany({ where: { userId, localDate: { gte: dateOnly(from), lte: dateOnly(to) } } });
+
 export type CheckInRow = Awaited<ReturnType<typeof addCheckIn>>["checkIn"];
 export type RollupRow = Awaited<ReturnType<typeof addCheckIn>>["rollup"];
 
-export const habitsRepository = { create, listActive, findOwned, update, archive, addCheckIn, removeCheckIn, dayActivity };
+export const habitsRepository = { create, listActive, findOwned, update, archive, addCheckIn, removeCheckIn, dayActivity, rollupsBetween };

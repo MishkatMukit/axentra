@@ -1,4 +1,4 @@
-import type { CheckInResult, Habit, Today } from "@axentra/contracts";
+import type { CheckInResult, Habit, Matrix, MatrixQuery, Today } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -53,4 +53,13 @@ const today = catchAsync(async (req, res) => {
   sendResponse<Today>(res, { success: true, statusCode: httpStatus.OK, message: "Today", data: await habitsService.today(req.user!.id) });
 });
 
-export const habitsController = { create, list, update, archive, addCheckIn, removeCheckIn, today };
+const matrix = catchAsync(async (req, res) => {
+  sendResponse<Matrix>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Habit matrix",
+    data: await habitsService.matrix(req.user!.id, req.query as MatrixQuery),
+  });
+});
+
+export const habitsController = { create, list, update, archive, addCheckIn, removeCheckIn, today, matrix };

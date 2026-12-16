@@ -5,6 +5,9 @@ import {
   CreateHabitSchema,
   type CreateHabitInput,
   type Habit,
+  MATRIX_MAX_DAYS,
+  type Matrix,
+  type MatrixQuery,
   type Rollup,
   type TimeBlock,
   type Today,
@@ -14,7 +17,9 @@ import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
 import { profileFacade } from "../profile/index.js";
 import { type CheckInRow, type HabitRow, habitsRepository, type RollupRow } from "./habits.repository.js";
+import { DateTime } from "luxon";
 import { isoWeekday, resolveLocalDate } from "./localDate.js";
+import { computeMatrixRow, dateRange } from "./matrix.js";
 
 const notFound = () => new AppError("Habit not found", httpStatus.NOT_FOUND);
 
@@ -117,4 +122,33 @@ const today = async (userId: string, at = new Date()): Promise<Today> => {
   };
 };
 
-export const habitsService = { create, list, update, archive, addCheckIn, removeCheckIn, localDateFor, today };
+const matrix = async (userId: string, query: MatrixQuery, at = new Date()): Promise<Matrix> => {
+  const prefs = await profileFacade.getSchedulePreferences(userId);
+  const today = resolveLocalDate(at, prefs);
+  const to = query.to ?? today;
+  const from = query.from ?? DateTime.fromISO(to, { zone: "utc" }).minus({ days: MATRIX_MAX_DAYS - 1 }).toISODate()!;
+  if (dateRange(from, to).length > MATRIX_MAX_DAYS) {
+    throw new AppError(`The matrix covers at most ${MATRIX_MAX_DAYS / 7} weeks`, httpStatus.BAD_REQUEST);
+  }
+
+  const [habits, rollups] = await Promise.all([habitsRepository.listActive(userId), habitsRepository.rollupsBetween(userId, from, to)]);
+  const rollupDays = rollups.map((r) => ({ habitId: r.habitId, localDate: isoDate(r.localDate), status: r.status, completionRatio: r.completionRatio }));
+
+  return {
+    from,
+    to,
+    today,
+    habits: habits.map((h) => ({
+      habit: toHabit(h),
+      ...computeMatrixRow(
+        { id: h.id, scheduledWeekdays: h.scheduledWeekdays, weeklyTargetDays: h.weeklyTargetDays, createdDate: resolveLocalDate(h.createdAt, prefs) },
+        rollupDays,
+        from,
+        to,
+        today,
+      ),
+    })),
+  };
+};
+
+export const habitsService = { create, list, update, archive, addCheckIn, removeCheckIn, localDateFor, today, matrix };

@@ -118,3 +118,24 @@ export const TodaySchema = z.object({ localDate: z.string(), habits: z.array(Tod
 
 export type TodayHabit = z.infer<typeof TodayHabitSchema>;
 export type Today = z.infer<typeof TodaySchema>;
+
+// Up to 12 weeks of rollups (spec section 5.6); both ends inclusive, defaults to the 12 weeks ending today
+export const MATRIX_MAX_DAYS = 84;
+export const MatrixQuerySchema = z
+  .object({ from: z.iso.date().optional(), to: z.iso.date().optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, "from must not be after to");
+
+export const MatrixHabitSchema = z.object({
+  habit: HabitSchema,
+  // null = a future day or a day before the habit existed
+  days: z.array(z.object({ date: z.string(), status: DayStatusSchema.nullable(), ratio: z.number() })),
+  currentStreak: z.number(),
+  longestStreak: z.number(),
+  weeks: z.array(z.object({ weekStart: z.string(), completedDays: z.number(), targetDays: z.number(), met: z.boolean() })),
+});
+
+export const MatrixSchema = z.object({ from: z.string(), to: z.string(), today: z.string(), habits: z.array(MatrixHabitSchema) });
+
+export type MatrixQuery = z.infer<typeof MatrixQuerySchema>;
+export type MatrixHabit = z.infer<typeof MatrixHabitSchema>;
+export type Matrix = z.infer<typeof MatrixSchema>;

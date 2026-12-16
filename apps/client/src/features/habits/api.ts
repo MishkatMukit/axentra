@@ -52,7 +52,7 @@ export const useCheckIn = () => {
       ]),
     }),
     onError: (_e, _v, ctx) => queryClient.setQueryData(habitKeys.today, ctx?.previous),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitKeys.today }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: habitKeys.all }),
   });
 };
 
@@ -64,6 +64,6 @@ export const useUndoCheckIn = () => {
       api<CheckInResult>(`/habits/${habitId}/check-ins/${checkInId}`, { method: "DELETE" }),
     onMutate: async ({ habitId, checkInId }) => ({ previous: await optimistic(habitId, (list) => list.filter((c) => c.id !== checkInId)) }),
     onError: (_e, _v, ctx) => queryClient.setQueryData(habitKeys.today, ctx?.previous),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitKeys.today }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: habitKeys.all }),
   });
 };

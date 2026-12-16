@@ -72,4 +72,17 @@ export const interviewsJobs: JobHandlers = {
       await interviewsRepository.failEvaluation(userId, interviewId, errorMessage);
     },
   },
+
+  "interviews.watchdog": {
+    async run(_data: Record<string, never>, log) {
+      const staleBefore = new Date(Date.now() - 90_000);
+      const closed = await interviewsRepository.closeStaleLive(staleBefore);
+      for (const item of closed) {
+        await publish("interview.completed", { userId: item.userId, interviewId: item.id });
+      }
+      if (closed.length > 0) {
+        log.info({ closed: closed.length }, "closed silent live interviews via watchdog");
+      }
+    },
+  },
 };

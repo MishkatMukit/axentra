@@ -7,7 +7,7 @@ import { resumesJobs } from "./modules/resumes/resumes.jobs.js";
 import { prisma } from "./config/prisma.js";
 import { redis } from "./config/redis.js";
 import { handleFailure, type JobHandlers, runJob } from "./shared/jobs.js";
-import { QUEUES, type QueueName, workerConnection } from "./shared/queue.js";
+import { closeQueues, getQueue, QUEUES, type QueueName, workerConnection } from "./shared/queue.js";
 
 // Process 2 (spec section 2). Each module's *.jobs.ts handlers are registered here.
 const handlers: JobHandlers = { ...applicationsJobs, ...resumesJobs, ...prepJobs, ...interviewsJobs };
@@ -22,11 +22,17 @@ const workers = (Object.keys(QUEUES) as QueueName[]).map((name) => {
   return worker;
 });
 
-redis.once("ready", () => logger.info({ queues: Object.keys(QUEUES) }, "worker ready (redis connected)"));
+redis.once("ready", () => {
+  logger.info({ queues: Object.keys(QUEUES) }, "worker ready (redis connected)");
+  void getQueue("maintenance")
+    .upsertJobScheduler("interviews-watchdog", { every: 60_000 }, { name: "interviews.watchdog", data: {} })
+    .catch((err) => logger.warn({ err: (err as Error).message }, "failed to schedule interviews.watchdog"));
+});
 
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received, stopping worker`);
   await Promise.all(workers.map((w) => w.close()));
+  await closeQueues();
   redis.disconnect();
   await prisma.$disconnect();
   process.exit(0);

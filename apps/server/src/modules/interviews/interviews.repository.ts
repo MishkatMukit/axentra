@@ -220,6 +220,35 @@ const failEvaluation = (userId: string, id: string, errorMessage: string) =>
     data: { state: "FAILED", errorMessage: errorMessage.slice(0, 500) },
   });
 
+const closeStaleLive = (staleBefore: Date) =>
+  prisma.$transaction(async (tx) => {
+    const stale = await tx.mockInterview.findMany({
+      where: {
+        state: "LIVE",
+        OR: [
+          { lastHeartbeatAt: { lt: staleBefore } },
+          { lastHeartbeatAt: null, startedAt: { lt: staleBefore } },
+          { lastHeartbeatAt: null, startedAt: null, createdAt: { lt: staleBefore } },
+        ],
+      },
+      select: { id: true, userId: true, startedAt: true, durationSeconds: true, targetDurationSec: true },
+      take: 50,
+    });
+
+    const now = new Date();
+    const closed: { id: string; userId: string }[] = [];
+    for (const row of stale) {
+      const serverElapsed = row.startedAt ? Math.max(0, Math.floor((now.getTime() - row.startedAt.getTime()) / 1000)) : 0;
+      const durationSeconds = Math.min(row.targetDurationSec * 2, Math.max(row.durationSeconds, serverElapsed));
+      const { count } = await tx.mockInterview.updateMany({
+        where: { id: row.id, state: "LIVE" },
+        data: { state: "COMPLETED", endedAt: now, durationSeconds, errorMessage: null },
+      });
+      if (count === 1) closed.push({ id: row.id, userId: row.userId });
+    }
+    return closed;
+  });
+
 export type InterviewDetailRow = NonNullable<Awaited<ReturnType<typeof findDetail>>>;
 export type InterviewListRow = Awaited<ReturnType<typeof listInterviews>>["rows"][number];
 
@@ -235,4 +264,5 @@ export const interviewsRepository = {
   claimForEvaluation,
   saveEvaluation,
   failEvaluation,
+  closeStaleLive,
 };

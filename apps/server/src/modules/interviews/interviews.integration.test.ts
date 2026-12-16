@@ -40,6 +40,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
   });
 
   const evaluateJob = interviewsJobs["interviews.evaluate"]!;
+  const watchdogJob = interviewsJobs["interviews.watchdog"]!;
 
   beforeEach(() => {
     vi.mocked(publish).mockClear();
@@ -168,5 +169,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
     // 0.35*90 + 0.25*80 + 0.15*85 + 0.15*90 + 0.10*80 = 31.5 + 20 + 12.75 + 13.5 + 8 = 85.75 -> 85.8
     expect(evaluated.body.data.evaluation.overallScore).toBe(85.8);
     expect(evaluated.body.data.evaluation.strengths).toEqual(["Practical concurrency design"]);
+  });
+
+  it("watchdog closes LIVE interviews silent > 90s and enqueues evaluation while leaving active ones LIVE", async () => {
+    const staleTime = new Date(Date.now() - 95_000);
+    const activeTime = new Date(Date.now() - 10_000);
+
+    const stale = await prisma.mockInterview.create({
+      data: {
+        userId: aliceId,
+        mode: "GENERIC",
+        voiceProvider: "GEMINI_LIVE",
+        state: "LIVE",
+        startedAt: new Date(Date.now() - 180_000),
+        lastHeartbeatAt: staleTime,
+      },
+    });
+    const active = await prisma.mockInterview.create({
+      data: {
+        userId: aliceId,
+        mode: "GENERIC",
+        voiceProvider: "GEMINI_LIVE",
+        state: "LIVE",
+        startedAt: new Date(Date.now() - 30_000),
+        lastHeartbeatAt: activeTime,
+      },
+    });
+
+    vi.mocked(publish).mockClear();
+    await watchdogJob.run({}, logger);
+
+    expect(publish).toHaveBeenCalledWith("interview.completed", { userId: aliceId, interviewId: stale.id });
+    expect(publish).not.toHaveBeenCalledWith("interview.completed", { userId: aliceId, interviewId: active.id });
+
+    const staleAfter = await prisma.mockInterview.findUniqueOrThrow({ where: { id: stale.id } });
+    const activeAfter = await prisma.mockInterview.findUniqueOrThrow({ where: { id: active.id } });
+    expect(staleAfter.state).toBe("COMPLETED");
+    expect(activeAfter.state).toBe("LIVE");
   });
 });

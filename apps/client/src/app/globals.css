@@ -37,3 +37,14 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
 }
+
+/* Landing-page signal ticker: one continuous drift of a doubled track, so the
+   loop is seamless. Consumers pair it with `motion-reduce:animate-none`. */
+@keyframes ticker-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}

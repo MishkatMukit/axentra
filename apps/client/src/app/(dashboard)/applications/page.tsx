@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { controlClass } from "@/components/ui/field";
+import { baseControlClass } from "@/components/ui/field";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { downloadCsv } from "@/features/analytics/format";
 import {
   type ListFilters,
@@ -25,7 +26,37 @@ import { StatusBadge } from "@/features/applications/status-badge";
 import { ViewSwitch } from "@/features/applications/view-switch";
 
 const LIMIT = 20;
-const filterClass = `h-9 w-auto text-[13px] ${controlClass}`;
+
+const STATUS_OPTIONS = [{ value: "", label: "All statuses" }, ...JOB_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
+const JOB_TYPE_OPTIONS = [{ value: "", label: "All job types" }, ...JOB_TYPES.map((t) => ({ value: t, label: JOB_TYPE_LABEL[t] }))];
+const WORK_MODE_OPTIONS = [{ value: "", label: "All locations" }, ...WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_LABEL[m] }))];
+
+function FilterSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select items={options} value={value} onValueChange={(next) => onChange((next ?? "") as T)}>
+      <SelectTrigger aria-label={label} size="default" className="w-auto min-w-34 shrink-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup>
+        {options.map((opt) => (
+          <SelectItem key={opt.value || "__all"} value={opt.value}>
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
 
 const STRIP_STAGES: { status: "" | JobStatus; label: string; dot: string }[] = [
   { status: "", label: "All roles", dot: "bg-ink-950" },
@@ -158,7 +189,7 @@ export default function ApplicationsPage() {
   };
 
   return (
-    <div className="relative flex max-w-6xl flex-col gap-5 pb-16">
+    <div className="relative flex w-full flex-col gap-5 pb-16">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Pipeline · Applications</p>
@@ -213,7 +244,7 @@ export default function ApplicationsPage() {
 
       <div role="search" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-56 flex-1 sm:max-w-72">
+          <div className="relative min-w-56 flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" aria-hidden="true" />
             <input
               type="search"
@@ -221,36 +252,13 @@ export default function ApplicationsPage() {
               placeholder="Search job title or company…"
               value={search}
               onChange={(e) => onFilter(setSearch)(e.target.value)}
-              className={`h-9 w-full pl-9 text-[13px] ${controlClass}`}
+              className={`h-9 w-full pr-3 pl-9 text-[13px] ${baseControlClass}`}
             />
           </div>
 
-          <select aria-label="Status" value={status} onChange={(e) => onFilter(setStatus)(e.target.value as JobStatus | "")} className={filterClass}>
-            <option value="">All statuses</option>
-            {JOB_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
-
-          <select aria-label="Job type" value={jobType} onChange={(e) => onFilter(setJobType)(e.target.value as JobType | "")} className={filterClass}>
-            <option value="">All job types</option>
-            {JOB_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {JOB_TYPE_LABEL[t]}
-              </option>
-            ))}
-          </select>
-
-          <select aria-label="Work mode" value={workMode} onChange={(e) => onFilter(setWorkMode)(e.target.value as WorkMode | "")} className={filterClass}>
-            <option value="">All locations</option>
-            {WORK_MODES.map((m) => (
-              <option key={m} value={m}>
-                {WORK_MODE_LABEL[m]}
-              </option>
-            ))}
-          </select>
+          <FilterSelect label="Status" value={status} options={STATUS_OPTIONS} onChange={onFilter(setStatus)} />
+          <FilterSelect label="Job type" value={jobType} options={JOB_TYPE_OPTIONS} onChange={onFilter(setJobType)} />
+          <FilterSelect label="Work mode" value={workMode} options={WORK_MODE_OPTIONS} onChange={onFilter(setWorkMode)} />
 
           {hasFilters && (
             <button
@@ -310,8 +318,46 @@ export default function ApplicationsPage() {
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          <table className="w-full text-left text-[13px]">
+        <>
+          <ul className="flex flex-col gap-2 md:hidden" aria-label="Applications">
+            {items.map((a) => (
+              <li key={a.id} className="rounded-lg border border-border bg-surface p-3">
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(a.id)}
+                    onChange={() => toggleRow(a.id)}
+                    aria-label={`Select ${a.position} at ${a.companyName}`}
+                    className="mt-1 h-4 w-4 shrink-0 accent-mint-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(a.id)}
+                    className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ink-950"
+                  >
+                    <span className="block truncate font-semibold text-ink-950">{a.position}</span>
+                    <span className="mt-0.5 block truncate text-[13px] text-text-muted">
+                      {a.companyName} · {WORK_MODE_LABEL[a.workMode]}
+                    </span>
+                  </button>
+                  <StatusBadge status={a.status} />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[12px] text-text-muted">
+                  <span className="tabular-nums">{formatShortDate(a.appliedDate)}</span>
+                  {a.hasJobDescription ? (
+                    <Link href={`/prep?mode=JOB_POST_BASED&applicationId=${a.id}`} className="font-medium text-mint-700 underline-offset-2 hover:underline">
+                      Job-post drill
+                    </Link>
+                  ) : (
+                    <span>No job description</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface md:block">
+            <table className="w-full text-left text-[13px]">
             <thead className="border-b border-border bg-surface-muted/70 text-[12px] text-text-muted">
               <tr>
                 <th scope="col" className="w-10 px-3 py-2.5">
@@ -436,8 +482,9 @@ export default function ApplicationsPage() {
                 );
               })}
             </tbody>
-          </table>
-        </div>
+            </table>
+          </div>
+        </>
       )}
 
       {total > LIMIT && (

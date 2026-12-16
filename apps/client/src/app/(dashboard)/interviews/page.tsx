@@ -89,16 +89,19 @@ export default function InterviewsPage() {
   };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <h1 className="font-display text-2xl font-semibold">Mock interviews</h1>
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Speaking practice</p>
+        <h1 className="mt-1 font-display text-2xl font-semibold text-ink-950">Mock interviews</h1>
+      </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="font-display text-[16px] font-semibold">Start a voice interview</h2>
             <p className="text-[13px] text-text-muted">Live bidirectional audio via Gemini Live with automatic transcript capture and rubric scoring.</p>
           </div>
-          <div role="group" aria-label="Interview mode" className="inline-flex rounded-md border border-border bg-surface-muted p-0.5">
+          <div role="group" aria-label="Interview mode" className="grid grid-cols-3 rounded-md border border-border bg-surface-muted p-0.5 lg:inline-flex">
             {INTERVIEW_MODES.map((m) => (
               <button
                 key={m}
@@ -221,7 +224,7 @@ export default function InterviewsPage() {
                 <li key={item.id}>
                   <Link
                     href={`/interviews/${item.id}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 hover:border-ink-950/30 focus-visible:outline-2 focus-visible:outline-ink-950"
+                    className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center hover:border-ink-950/30 focus-visible:outline-2 focus-visible:outline-ink-950"
                   >
                     <div>
                       <p className="font-medium text-text">

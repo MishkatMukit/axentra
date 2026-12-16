@@ -4,13 +4,17 @@ import { type Application, JOB_STATUSES, type JobStatus } from "@axentra/contrac
 import { LayoutGroup, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBoard, useMoveApplication } from "@/features/applications/api";
 import { STATUS_LABEL, STATUS_TONE } from "@/features/applications/labels";
 import { ViewSwitch } from "@/features/applications/view-switch";
+import { formatShortDate } from "@/features/applications/format";
 
 const DRAG_TYPE = "application/x-axentra-application";
 
 function Card({ app, onMove }: { app: Application; onMove: (status: JobStatus) => void }) {
+  const moveOptions = JOB_STATUSES.filter((s) => s !== app.status).map((s) => ({ value: s, label: STATUS_LABEL[s] }));
+
   return (
     // Motion owns onDragStart on motion.* elements, so native drag-and-drop lives on the inner div
     <motion.li layout layoutId={app.id} transition={{ duration: 0.2, ease: "easeOut" }}>
@@ -23,25 +27,28 @@ function Card({ app, onMove }: { app: Application; onMove: (status: JobStatus) =
         className="cursor-grab rounded-md border border-border bg-surface p-3 active:cursor-grabbing"
       >
         <p className="text-[13px] font-medium">{app.companyName}</p>
-        <p className="text-[13px] text-text-muted">{app.position}</p>
+        <p className="mt-0.5 line-clamp-2 text-[13px] text-text-muted">{app.position}</p>
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[12px] tabular-nums text-text-muted">{app.appliedDate}</span>
+          <span className="text-[12px] tabular-nums text-text-muted">{formatShortDate(app.appliedDate)}</span>
           {/* Keyboard and screen-reader path for moving a card (frontend-design.md section 7) */}
-          <select
-            aria-label={`Move ${app.companyName} to`}
-            value=""
-            onChange={(e) => onMove(e.target.value as JobStatus)}
-            className="h-7 max-w-28 rounded-sm border border-border bg-surface px-1 text-[12px] focus-visible:outline-2 focus-visible:outline-ink-950"
+          <Select
+            items={moveOptions}
+            value={null}
+            onValueChange={(next) => {
+              if (next) onMove(next as JobStatus);
+            }}
           >
-            <option value="" disabled>
-              Move to…
-            </option>
-            {JOB_STATUSES.filter((s) => s !== app.status).map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label={`Move ${app.companyName} to`} size="sm" className="h-7 w-auto min-w-24 rounded-sm px-2 text-[12px]">
+              <SelectValue placeholder="Move to…" />
+            </SelectTrigger>
+            <SelectPopup align="end">
+              {moveOptions.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
         </div>
       </div>
     </motion.li>
@@ -73,8 +80,11 @@ export default function BoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold">Applications</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Pipeline</p>
+          <h1 className="mt-1 font-display text-2xl font-semibold text-ink-950">Application board</h1>
+        </div>
         <ViewSwitch />
       </div>
 
@@ -116,7 +126,7 @@ export default function BoardPage() {
                     const app = board.data.find((a) => a.id === e.dataTransfer.getData(DRAG_TYPE));
                     if (app) moveTo(app, status);
                   }}
-                  className={`flex w-60 shrink-0 flex-col gap-2 rounded-lg border p-2 transition-colors ${
+                  className={`flex min-h-48 w-[248px] shrink-0 flex-col gap-2 rounded-lg border p-2 transition-colors ${
                     over === status ? "border-ink-950 bg-surface" : "border-border bg-surface-muted"
                   }`}
                 >

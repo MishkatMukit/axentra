@@ -1,4 +1,3 @@
-import RedisMock from "ioredis-mock";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,7 +10,6 @@ import { voiceSession } from "../../infrastructure/ai/index.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
 import { attachInterviewWs } from "./interviews.ws.js";
 
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
 vi.mock("../../infrastructure/ai/index.js", () => ({
   llm: { generateStructured: vi.fn() },

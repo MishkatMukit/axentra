@@ -73,7 +73,7 @@ function PrepLauncher() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-[16px] font-semibold">Start a drill</h2>
           <p className="text-[13px] text-text-muted">
@@ -84,7 +84,7 @@ function PrepLauncher() {
                 : "Target a saved application's parsed JD skills and any missing keywords from resume tailoring."}
           </p>
         </div>
-        <div role="group" aria-label="Prep mode" className="inline-flex rounded-md border border-border bg-surface-muted p-0.5">
+        <div role="group" aria-label="Prep mode" className="grid grid-cols-3 rounded-md border border-border bg-surface-muted p-0.5 lg:inline-flex">
           {PREP_MODES.map((m) => {
             const active = mode === m;
             return (
@@ -177,9 +177,10 @@ export default function PrepPage() {
   const sessions = usePrepSessions();
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold">Prep</h1>
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Practice</p>
+        <h1 className="mt-1 font-display text-2xl font-semibold text-ink-950">Prep drills</h1>
       </div>
 
       <Suspense fallback={<div className="h-36 animate-pulse rounded-lg bg-border/60" />}>
@@ -209,7 +210,7 @@ export default function PrepPage() {
                 <li key={s.id}>
                   <Link
                     href={`/prep/${s.id}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 hover:border-ink-950/30 focus-visible:outline-2 focus-visible:outline-ink-950"
+                    className="flex flex-col items-start justify-between gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center hover:border-ink-950/30 focus-visible:outline-2 focus-visible:outline-ink-950"
                   >
                     <div className="flex items-center gap-3">
                       <BookOpen aria-hidden className="size-5 shrink-0 text-text-muted" />

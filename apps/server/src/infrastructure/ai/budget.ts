@@ -1,25 +1,38 @@
 import httpStatus from "http-status";
 import config from "../../config/index.js";
-import { redis } from "../../config/redis.js";
 import { AppError } from "../../shared/errors.js";
 
-// One global counter per UTC day (spec section 9 daily spend budget)
-const spendKey = () => `ai:spend:${new Date().toISOString().slice(0, 10)}`;
+const utcDay = () => new Date().toISOString().slice(0, 10);
+
+let currentDay = utcDay();
+let spentUsd = 0;
+
+const syncDay = () => {
+  const today = utcDay();
+  if (today !== currentDay) {
+    currentDay = today;
+    spentUsd = 0;
+  }
+};
+
+export const resetAiSpend = (usd = 0) => {
+  currentDay = utcDay();
+  spentUsd = usd;
+};
+
+export const getAiSpendToday = () => {
+  syncDay();
+  return spentUsd;
+};
 
 export const assertAiBudget = async () => {
-  let spent: number;
-  try {
-    spent = Number((await redis.get(spendKey())) ?? 0);
-  } catch {
-    // Fail closed: without the counter there is no spending cap
-    throw new AppError("AI is temporarily unavailable", httpStatus.SERVICE_UNAVAILABLE);
-  }
-  if (spent >= config.ai.daily_budget_usd) {
+  syncDay();
+  if (spentUsd >= config.ai.daily_budget_usd) {
     throw new AppError("Daily AI budget reached, try again tomorrow", httpStatus.TOO_MANY_REQUESTS);
   }
 };
 
 export const recordAiSpend = async (usd: number) => {
-  const key = spendKey();
-  await redis.multi().incrbyfloat(key, usd).expire(key, 2 * 24 * 60 * 60).exec();
+  syncDay();
+  spentUsd += usd;
 };

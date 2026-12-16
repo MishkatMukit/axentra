@@ -1,15 +1,12 @@
-import RedisMock from "ioredis-mock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "../../shared/errors.js";
-
-const redis = new RedisMock();
-vi.mock("../../config/redis.js", () => ({ redis }));
+import { resetAiSpend } from "./budget.js";
 
 const { createGeminiVoiceSession } = await import("./gemini-voice.adapter.js");
 
 describe("createGeminiVoiceSession", () => {
-  beforeEach(async () => {
-    await redis.flushall();
+  beforeEach(() => {
+    resetAiSpend();
   });
 
   it("mints a single-use constrained Gemini Live token", async () => {
@@ -45,8 +42,7 @@ describe("createGeminiVoiceSession", () => {
   });
 
   it("rejects with 429 when daily AI budget is exhausted", async () => {
-    const spendKey = `ai:spend:${new Date().toISOString().slice(0, 10)}`;
-    await redis.set(spendKey, "5.0");
+    resetAiSpend(5);
     const createToken = vi.fn();
     const port = createGeminiVoiceSession(() => ({ model: "gemini-4-live", createToken }));
 

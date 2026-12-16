@@ -1,12 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import RedisMock from "ioredis-mock";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../config/prisma.js";
-import { redis } from "../../config/redis.js";
-
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
+import { clearRateLimitStore } from "../../shared/middleware/rateLimit.js";
 
 const refreshCookie = (res: request.Response) => {
   const cookies = ([] as string[]).concat(res.headers["set-cookie"] ?? []);
@@ -23,7 +20,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("auth (integration)", () => {
   const login = () => request(app).post("/api/v1/auth/login").send({ email, password });
   const refresh = (cookie: string) => request(app).post("/api/v1/auth/refresh").set("Cookie", cookie);
 
-  beforeEach(() => redis.flushall());
+  beforeEach(() => clearRateLimitStore());
 
   afterAll(async () => {
     // Profile and RefreshToken rows cascade from User

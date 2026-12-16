@@ -1,11 +1,10 @@
-import RedisMock from "ioredis-mock";
 import request from "supertest";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
-
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
+import { clearRateLimitStore } from "./rateLimit.js";
 
 describe("auth rate limit", () => {
+  beforeEach(() => clearRateLimitStore());
   it("returns 429 on the 11th login in a minute", async () => {
     const app = createApp();
     // Empty bodies fail validation (400) after the limiter has counted them, so no database is needed

@@ -4,6 +4,7 @@ import type { Funnel } from "@axentra/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import FluidTabs from "@/components/motion/fluid-tabs";
 import { AiUsageCard } from "@/features/analytics/ai-usage-card";
 import { analyticsKeys, useAiUsage, useReadiness, useSkillMasteries } from "@/features/analytics/api";
 import { buildAnalyticsCsv, downloadCsv, formatShortDay } from "@/features/analytics/format";
@@ -75,7 +76,7 @@ export default function DashboardPage() {
       : `Trailing ${days}-day window · Event-driven + nightly snapshots`;
 
   return (
-    <div className="flex max-w-6xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-text-muted uppercase">
@@ -109,24 +110,23 @@ export default function DashboardPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-2">
-        <div role="group" aria-label="Timeframe window" className="flex flex-wrap items-center gap-1">
-          {WINDOW_OPTIONS.map((opt) => {
-            const active = days === opt.days;
-            return (
-              <button
-                key={opt.days}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setDays(opt.days)}
-                className={`rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                  active ? "bg-surface-muted font-semibold text-ink-950 ring-1 ring-border" : "text-text-muted hover:text-ink-950"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        <FluidTabs
+          radius="md"
+          activeIndex={WINDOW_OPTIONS.findIndex((opt) => opt.days === days)}
+          onActiveIndexChange={(index) => {
+            const option = WINDOW_OPTIONS[index];
+            if (option) setDays(option.days);
+          }}
+          className="max-w-full overflow-x-auto"
+        >
+          <FluidTabs.List aria-label="Timeframe window" className="h-9 p-1">
+            {WINDOW_OPTIONS.map((opt) => (
+              <FluidTabs.Tab key={opt.days} className="h-7 flex-none px-3 text-[12px]">
+                <FluidTabs.Label>{opt.label}</FluidTabs.Label>
+              </FluidTabs.Tab>
+            ))}
+          </FluidTabs.List>
+        </FluidTabs>
 
         <span className="px-2 text-[11px] tabular-nums text-text-muted">
           {aiUsage.data ? `${aiUsage.data.totalCalls} AI calls` : "Loading telemetry…"} · {skills.data?.length ?? 0} skill tags

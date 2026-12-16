@@ -1,4 +1,3 @@
-import RedisMock from "ioredis-mock";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,7 +9,6 @@ import { publish } from "../../shared/event-bus.js";
 import { analyticsJobs } from "./analytics.jobs.js";
 import { analyticsFacade } from "./index.js";
 
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("analytics skill mastery (integration)", () => {

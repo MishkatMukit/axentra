@@ -1,10 +1,14 @@
 "use client";
 
 import type { TimeBlock, TodayHabit } from "@axentra/contracts";
-import { Archive, Check, Minus, Plus } from "lucide-react";
+import { Minus, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
 import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
-import { useArchiveHabit, useCheckIn, useUndoCheckIn } from "./api";
+import { Dialog } from "@/components/ui/dialog";
+import { useCheckIn, useUndoCheckIn } from "./api";
+import { CreateHabit } from "./create-habit";
+import { DoneToggle } from "./done-toggle";
 
 const BLOCK_LABEL: Record<TimeBlock, string> = { MORNING: "Morning", AFTERNOON: "Afternoon", EVENING: "Evening", NIGHT: "Night" };
 const STATUS_TEXT = { MISSED: "Not started", PARTIAL: "In progress", COMPLETED: "Done", SKIPPED_REST_DAY: "Rest day" } as const;
@@ -22,13 +26,26 @@ export function TodayHabitRow({ entry }: { entry: TodayHabit }) {
   const { habit, checkIns, rollup, scheduledToday } = entry;
   const checkIn = useCheckIn();
   const undo = useUndoCheckIn();
-  const archive = useArchiveHabit();
+  const [editing, setEditing] = useState(false);
 
   const achieved = checkIns.reduce((sum, c) => sum + c.valueDelta, 0);
   const last = checkIns.at(-1);
-  const add = (extra: { valueDelta?: number; timeBlock?: TimeBlock } = {}) => checkIn.mutate({ habitId: habit.id, key: crypto.randomUUID(), ...extra });
-  const remove = (id: string) => !id.startsWith("pending-") && undo.mutate({ habitId: habit.id, checkInId: id });
   const busy = checkIn.isPending || undo.isPending;
+  const add = (extra: { valueDelta?: number; timeBlock?: TimeBlock } = {}) => {
+    if (!busy) checkIn.mutate({ habitId: habit.id, key: crypto.randomUUID(), ...extra });
+  };
+  const toggleBinary = async () => {
+    if (busy) return;
+    if (achieved >= 1 && last) {
+      if (!last.id.startsWith("pending-")) await undo.mutateAsync({ habitId: habit.id, checkInId: last.id });
+    } else await checkIn.mutateAsync({ habitId: habit.id, key: crypto.randomUUID() });
+  };
+  const undoLast = async () => {
+    if (!busy && last && !last.id.startsWith("pending-")) await undo.mutateAsync({ habitId: habit.id, checkInId: last.id });
+  };
+  const remove = (id: string) => {
+    if (!busy && !id.startsWith("pending-")) undo.mutate({ habitId: habit.id, checkInId: id });
+  };
   const status = rollup?.status ?? (scheduledToday ? "MISSED" : "SKIPPED_REST_DAY");
 
   return (
@@ -51,19 +68,17 @@ export function TodayHabitRow({ entry }: { entry: TodayHabit }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {habit.trackingMode === "BINARY" && (
-          <Button
-            variant={achieved >= 1 ? "primary" : "secondary"}
-            size="sm"
-            aria-pressed={achieved >= 1}
-            disabled={busy}
-            onClick={() => (achieved >= 1 && last ? remove(last.id) : add())}
-          >
-            <Check aria-hidden className="size-4" /> {achieved >= 1 ? "Done" : "Mark done"}
-          </Button>
+        {(habit.trackingMode === "BINARY" || status === "COMPLETED") && (
+          // Binary habits flip on and off; completed counters show it on, and clicking undoes the latest check-in.
+          <DoneToggle
+            label={habit.name}
+            done={habit.trackingMode === "BINARY" ? achieved >= 1 : true}
+            disabled={busy || (achieved >= 1 && !last)}
+            onToggle={habit.trackingMode === "BINARY" ? toggleBinary : undoLast}
+          />
         )}
 
-        {(habit.trackingMode === "COUNT" || habit.trackingMode === "DURATION_MINUTES") && (
+        {(habit.trackingMode === "COUNT" || habit.trackingMode === "DURATION_MINUTES") && status !== "COMPLETED" && (
           <>
             <Button variant="ghost" size="sm" aria-label={`Undo last ${habit.name} check-in`} disabled={busy || !last} onClick={() => last && remove(last.id)}>
               <Minus aria-hidden className="size-4" />
@@ -86,6 +101,7 @@ export function TodayHabitRow({ entry }: { entry: TodayHabit }) {
         )}
 
         {habit.trackingMode === "TIME_BLOCKS" &&
+          status !== "COMPLETED" &&
           habit.targetTimeBlocks.map((block) => {
             const done = checkIns.find((c) => c.timeBlock === block);
             return (
@@ -95,10 +111,13 @@ export function TodayHabitRow({ entry }: { entry: TodayHabit }) {
             );
           })}
 
-        <Button variant="ghost" size="sm" aria-label={`Archive ${habit.name}`} disabled={archive.isPending} onClick={() => archive.mutate(habit.id)}>
-          <Archive aria-hidden className="size-4" />
+        <Button variant="ghost" size="sm" aria-label={`Edit ${habit.name}`} onClick={() => setEditing(true)}>
+          <Pencil aria-hidden className="size-4" />
         </Button>
       </div>
+      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit habit">
+        <CreateHabit habit={habit} onDone={() => setEditing(false)} />
+      </Dialog>
     </li>
   );
 }

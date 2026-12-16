@@ -21,6 +21,12 @@ export default defineConfig([
     },
   },
 
+  // Third-party registry source (Aceternity UI), kept verbatim: it has unused imports and destructured props
+  {
+    files: ["apps/client/src/components/ui/stateful-button.tsx"],
+    rules: { "@typescript-eslint/no-unused-vars": "off" },
+  },
+
   // Server + contracts run on Node
   {
     files: ["apps/server/**/*.ts", "packages/**/*.ts"],

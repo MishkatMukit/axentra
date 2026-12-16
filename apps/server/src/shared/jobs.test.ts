@@ -1,7 +1,6 @@
-import type { Job } from "bullmq";
 import { describe, expect, it, vi } from "vitest";
 import { logger } from "../config/logger.js";
-import { handleFailure, runJob } from "./jobs.js";
+import { handleFailure, type Job, runJob } from "./jobs.js";
 
 const fakeJob = (over: Partial<Job> = {}) =>
   ({ id: "1", name: "demo.job", data: { requestId: "req_abc", x: 1 }, attemptsMade: 0, opts: { attempts: 3 }, ...over }) as Job;

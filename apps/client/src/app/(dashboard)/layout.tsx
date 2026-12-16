@@ -36,11 +36,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-muted md:flex-row">
-      <SidebarNav onOpenPalette={() => setPaletteOpen(true)} />
+    <div className="flex min-h-dvh bg-surface-muted">
+      <SidebarNav />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenPalette={() => setPaletteOpen(true)} />
-        <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-6 max-sm:pb-28 md:px-8">{children}</main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

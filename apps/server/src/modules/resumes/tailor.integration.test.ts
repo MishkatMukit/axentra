@@ -1,4 +1,3 @@
-import RedisMock from "ioredis-mock";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +10,6 @@ import { storage } from "../../infrastructure/storage/index.js";
 import { publish } from "../../shared/event-bus.js";
 import { resumesJobs } from "./resumes.jobs.js";
 
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 vi.mock("../../infrastructure/ai/index.js", () => ({ llm: { generateStructured: vi.fn() } }));
 vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
 vi.mock("../../infrastructure/storage/index.js", () => ({

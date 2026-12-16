@@ -17,7 +17,7 @@ export type DomainEvents = {
 export type EventName = keyof DomainEvents;
 export type JobData<E extends EventName> = DomainEvents[E] & { requestId?: string };
 
-// Event -> consumer job. shortcut: null routes nowhere until the consumer exists (habit.day_updated -> analytics.recalc_readiness lands in M5).
+// Event -> consumer job. null routes nowhere when no background consumer is attached.
 export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | null } = {
   "application.jd_updated": { queue: "ai-heavy", job: "applications.parse_jd" },
   "resume.version_created": { queue: "document-render", job: "resumes.compile_pdf" },
@@ -30,7 +30,7 @@ export const ROUTES: { [E in EventName]: { queue: QueueName; job: string } | nul
   "habit.day_updated": { queue: "analytics-rollup", job: "analytics.recalc_readiness" },
 };
 
-// Called after the DB write commits. The HTTP requestId rides in the job data so worker logs correlate (spec section 9).
+// Called after the DB write commits. The HTTP requestId rides in the job data so job logs correlate (spec section 9).
 export const publish = async <E extends EventName>(event: E, payload: DomainEvents[E]): Promise<void> => {
   const route = ROUTES[event];
   if (!route) return;
@@ -38,7 +38,6 @@ export const publish = async <E extends EventName>(event: E, payload: DomainEven
   try {
     await getQueue(route.queue).add(route.job, { ...payload, requestId });
   } catch (err) {
-    // shortcut: no outbox, so an event is lost if Redis is down right after the commit; add a transactional outbox if lost jobs start to matter
     logger.error({ err, event, requestId }, "event publish failed");
   }
 };

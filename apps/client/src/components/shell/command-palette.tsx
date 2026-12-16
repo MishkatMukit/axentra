@@ -6,7 +6,6 @@ import {
   CalendarCheck,
   Columns3,
   FileText,
-  Grid3x3,
   LayoutDashboard,
   Mic,
   Search,
@@ -34,8 +33,7 @@ const COMMANDS: CommandItem[] = [
   { id: "prep", label: "Prep drill launcher", hint: "Practice", href: "/prep", keywords: "topic study quiz mcq", icon: BookOpen },
   { id: "prep-generic", label: "Quick generic drill", hint: "Action", href: "/prep?mode=GENERIC", keywords: "weak spots mixed practice", icon: Sparkles },
   { id: "interviews", label: "Voice mock interviews", hint: "Practice", href: "/interviews", keywords: "webrtc microphone gemini scorecard", icon: Mic },
-  { id: "habits", label: "Today habits check-in", hint: "Habits", href: "/habits", keywords: "daily log streak checkin", icon: CalendarCheck },
-  { id: "matrix", label: "Habit 12-week matrix", hint: "Habits", href: "/habits/matrix", keywords: "heatmap consistency grid", icon: Grid3x3 },
+  { id: "habits", label: "Daily habits & 12-week matrix", hint: "Habits", href: "/habits", keywords: "daily log streak checkin heatmap consistency grid matrix", icon: CalendarCheck },
   { id: "settings", label: "Profile & timezone settings", hint: "Account", href: "/settings", keywords: "password timezone cutoff", icon: Settings },
 ];
 
@@ -81,7 +79,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 go(filtered[0].href);
               }
             }}
-            placeholder="Jump to page or action…"
+            placeholder="Quick search across Axentra"
             aria-label="Search pages and actions"
             className="w-full bg-transparent text-[13px] text-text placeholder:text-text-muted focus:outline-none"
           />

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { useToday } from "@/features/habits/api";
 import { CreateHabit } from "@/features/habits/create-habit";
-import { HabitsNav } from "@/features/habits/habits-nav";
+import { MatrixSection } from "@/features/habits/matrix-section";
 import { TodayHabitRow } from "@/features/habits/today-habit";
 
 const longDate = (d: string) =>
@@ -17,19 +17,16 @@ export default function HabitsTodayPage() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Today</h1>
+          <h1 className="font-display text-2xl font-semibold">Daily habits</h1>
           {/* The habit day, which may still be "yesterday" after midnight until the cutoff */}
           {today.data && <p className="text-[13px] text-text-muted">{longDate(today.data.localDate)}</p>}
         </div>
-        <div className="flex items-center gap-3">
-          <HabitsNav />
-          <Button onClick={() => setCreating(true)}>
-            <Plus aria-hidden className="size-4" /> New habit
-          </Button>
-        </div>
+        <Button onClick={() => setCreating(true)}>
+          <Plus aria-hidden className="size-4" /> New habit
+        </Button>
       </div>
 
       {today.isPending ? (
@@ -52,12 +49,14 @@ export default function HabitsTodayPage() {
           <Button onClick={() => setCreating(true)}>Add a habit</Button>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex w-full flex-col gap-2">
           {today.data.habits.map((entry) => (
             <TodayHabitRow key={entry.habit.id} entry={entry} />
           ))}
         </ul>
       )}
+
+      <MatrixSection />
 
       <Dialog open={creating} onClose={() => setCreating(false)} title="New habit">
         <CreateHabit onDone={() => setCreating(false)} />

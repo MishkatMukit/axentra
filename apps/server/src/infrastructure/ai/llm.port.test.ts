@@ -1,13 +1,11 @@
-import RedisMock from "ioredis-mock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { getAiSpendToday, resetAiSpend } from "./budget.js";
 
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 const create = vi.fn().mockResolvedValue({});
 vi.mock("../../config/prisma.js", () => ({ prisma: { aiExecutionLog: { create } } }));
 
 const { createLlm } = await import("./llm.port.js");
-const { redis } = await import("../../config/redis.js");
 
 const Out = z.object({ skills: z.array(z.string()) });
 const fakeProvider = (...replies: (string | Error)[]) => {
@@ -19,12 +17,11 @@ const fakeProvider = (...replies: (string | Error)[]) => {
   return { model: "fake-model", complete, costUsd: () => 0.01 };
 };
 const input = { promptVersion: "test.v1", systemPrompt: "sys", userPayload: { jd: "x" }, outputSchema: Out, userId: "u1", module: "applications", operation: "parse_jd" };
-const spendKey = () => `ai:spend:${new Date().toISOString().slice(0, 10)}`;
 
 describe("generateStructured", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     create.mockClear();
-    await redis.flushall();
+    resetAiSpend();
   });
 
   it("retries once on malformed JSON, telling the model what was wrong, and logs both calls", async () => {
@@ -34,7 +31,7 @@ describe("generateStructured", () => {
     expect(provider.complete.mock.calls[1]![0].userPrompt).toMatch(/rejected: The reply was not valid JSON/);
     expect(create.mock.calls.map((c) => c[0].data.succeeded)).toEqual([false, true]);
     expect(create.mock.calls[0]![0].data).toMatchObject({ userId: "u1", model: "fake-model", promptVersion: "test.v1", inputTokens: 1000, outputTokens: 200 });
-    expect(Number(await redis.get(spendKey()))).toBeCloseTo(0.02);
+    expect(getAiSpendToday()).toBeCloseTo(0.02);
   });
 
   it("gives up with 502 when the retry is also off-schema", async () => {
@@ -45,7 +42,7 @@ describe("generateStructured", () => {
   });
 
   it("refuses with 429 once the daily budget is spent, without calling the provider", async () => {
-    await redis.set(spendKey(), "5");
+    resetAiSpend(5);
     const provider = fakeProvider(JSON.stringify({ skills: [] }));
     await expect(createLlm(() => provider).generateStructured(input)).rejects.toMatchObject({ statusCode: 429 });
     expect(provider.complete).not.toHaveBeenCalled();

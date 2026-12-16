@@ -1,14 +1,9 @@
-import RedisMock from "ioredis-mock";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const redis = new RedisMock();
-vi.mock("../../config/redis.js", () => ({ redis }));
-
-const { consumeWsTicket, mintWsTicket } = await import("./wsTicket.js");
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearWsTickets, consumeWsTicket, mintWsTicket } from "./wsTicket.js";
 
 describe("WS ticket", () => {
-  beforeEach(async () => {
-    await redis.flushall();
+  beforeEach(() => {
+    clearWsTickets();
   });
 
   it("consumes once and rejects on second use or wrong interviewId", async () => {

@@ -44,7 +44,7 @@ export default function ResumesPage() {
   };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Documents · Resume studio</p>
@@ -71,7 +71,7 @@ export default function ResumesPage() {
         </div>
       ) : resumes.data.length === 0 ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="flex flex-col justify-center gap-3 rounded-xl border border-border bg-surface p-6 lg:col-span-6">
+          <div className="flex flex-col justify-center gap-3 rounded-lg border border-border bg-surface p-6 lg:col-span-6">
             <h2 className="font-display text-lg font-semibold text-ink-950">Start your Master CV</h2>
             <p className="text-[14px] text-text-muted">
               Create an empty structured resume or drop a `.json`, `.md`, or `.txt` CV file to pre-populate bullets.

@@ -6,7 +6,6 @@ const envSchema = z.object({
   CORS_ORIGIN: z.url().default("http://localhost:3000"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   // Optional until the Google Cloud OAuth client exists; /auth/google answers 503 without them
   GOOGLE_CLIENT_ID: z.string().optional().transform((v) => v || undefined),
   GOOGLE_CLIENT_SECRET: z.string().optional().transform((v) => v || undefined),
@@ -37,7 +36,6 @@ const config = {
   cors_origin: parsed.data.CORS_ORIGIN,
   database_url: parsed.data.DATABASE_URL,
   jwt_access_secret: parsed.data.JWT_ACCESS_SECRET,
-  redis_url: parsed.data.REDIS_URL,
   google: {
     client_id: parsed.data.GOOGLE_CLIENT_ID,
     client_secret: parsed.data.GOOGLE_CLIENT_SECRET,

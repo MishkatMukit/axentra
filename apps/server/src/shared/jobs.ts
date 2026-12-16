@@ -1,6 +1,13 @@
-import type { Job } from "bullmq";
 import type { Logger } from "pino";
 import { logger } from "../config/logger.js";
+
+export type Job = {
+  id: string;
+  name: string;
+  data: { requestId?: string; [key: string]: unknown };
+  attemptsMade: number;
+  opts: { attempts?: number };
+};
 
 export type JobHandler = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each handler types its own payload

@@ -1,4 +1,4 @@
-import type { CheckInResult, CreateCheckInInput, CreateHabitSchema, Habit, TimeBlock, Today } from "@axentra/contracts";
+import type { CheckInResult, CreateCheckInInput, CreateHabitSchema, Habit, TimeBlock, Today, UpdateHabitInput } from "@axentra/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { api } from "@/lib/api";
@@ -11,6 +11,14 @@ export const useCreateHabit = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: z.input<typeof CreateHabitSchema>) => api<Habit>("/habits", { method: "POST", body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: habitKeys.all }),
+  });
+};
+
+export const useUpdateHabit = (id: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateHabitInput) => api<Habit>(`/habits/${id}`, { method: "PATCH", body: input }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: habitKeys.all }),
   });
 };

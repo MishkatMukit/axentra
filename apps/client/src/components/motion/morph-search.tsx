@@ -191,7 +191,7 @@ export const MorphSearch = React.forwardRef<MorphSearchHandle, MorphSearchProps>
           </div>
 
           <AnimatePresence initial={false}>
-            {query ? (
+            {query && (
               <motion.button
                 key="clear"
                 type="button"
@@ -208,10 +208,6 @@ export const MorphSearch = React.forwardRef<MorphSearchHandle, MorphSearchProps>
               >
                 <X className="size-3.5" strokeWidth={2.25} aria-hidden="true" />
               </motion.button>
-            ) : (
-              <kbd className="hidden shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted sm:inline-block">
-                Ctrl K
-              </kbd>
             )}
           </AnimatePresence>
         </div>

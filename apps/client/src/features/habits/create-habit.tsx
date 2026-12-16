@@ -1,38 +1,43 @@
 "use client";
 
-import { CreateHabitSchema, HABIT_CATEGORIES, type HabitCategory, TIME_BLOCKS, type TimeBlock, TRACKING_MODES, type TrackingMode } from "@axentra/contracts";
+import { CreateHabitSchema, type Habit, HABIT_CATEGORIES, type HabitCategory, TIME_BLOCKS, type TimeBlock, TRACKING_MODES, type TrackingMode, UpdateHabitSchema } from "@axentra/contracts";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/field";
-import { useCreateHabit } from "./api";
+import { useCreateHabit, useUpdateHabit } from "./api";
 
 const MODE_LABEL: Record<TrackingMode, string> = { BINARY: "Done / not done", COUNT: "Count", DURATION_MINUTES: "Minutes", TIME_BLOCKS: "Time blocks" };
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-// Checkbox groups are easier as plain state; the shared contract still validates before sending
-export function CreateHabit({ onDone }: { onDone: () => void }) {
-  const create = useCreateHabit();
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<HabitCategory>("CAREER");
-  const [trackingMode, setMode] = useState<TrackingMode>("BINARY");
-  const [targetValue, setTarget] = useState(1);
-  const [unitLabel, setUnit] = useState("");
-  const [targetTimeBlocks, setBlocks] = useState<TimeBlock[]>([]);
-  const [scheduledWeekdays, setDays] = useState([1, 2, 3, 4, 5, 6, 7]);
-  const [contributesToCareer, setCareer] = useState(true);
+// Checkbox groups are easier as plain state; the shared contract still validates before sending.
+// Pass `habit` to edit it: the tracking mode is fixed after creation, so that field is locked.
+export function CreateHabit({ habit, onDone }: { habit?: Habit; onDone: () => void }) {
+  const created = useCreateHabit();
+  const updated = useUpdateHabit(habit?.id ?? "");
+  const create = habit ? updated : created;
+  const [name, setName] = useState(habit?.name ?? "");
+  const [category, setCategory] = useState<HabitCategory>(habit?.category ?? "CAREER");
+  const [trackingMode, setMode] = useState<TrackingMode>(habit?.trackingMode ?? "BINARY");
+  const [targetValue, setTarget] = useState(habit?.targetValue ?? 1);
+  const [unitLabel, setUnit] = useState(habit?.unitLabel ?? "");
+  const [targetTimeBlocks, setBlocks] = useState<TimeBlock[]>(habit?.targetTimeBlocks ?? []);
+  const [scheduledWeekdays, setDays] = useState(habit?.scheduledWeekdays ?? [1, 2, 3, 4, 5, 6, 7]);
+  const [contributesToCareer, setCareer] = useState(habit?.contributesToCareer ?? true);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const input = { name, category, trackingMode, targetValue, unitLabel: unitLabel || null, targetTimeBlocks, scheduledWeekdays, contributesToCareer };
-    const parsed = CreateHabitSchema.safeParse(input);
+    const { trackingMode: _locked, ...changes } = input;
+    const parsed = habit ? UpdateHabitSchema.safeParse(changes) : CreateHabitSchema.safeParse(input);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
       return;
     }
     setErrors({});
-    create.mutate(input, { onSuccess: onDone });
+    if (habit) updated.mutate(changes, { onSuccess: onDone });
+    else created.mutate(input, { onSuccess: onDone });
   };
 
   return (
@@ -46,7 +51,7 @@ export function CreateHabit({ onDone }: { onDone: () => void }) {
             </option>
           ))}
         </SelectField>
-        <SelectField label="Track as" value={trackingMode} onChange={(e) => setMode(e.target.value as TrackingMode)}>
+        <SelectField label="Track as" disabled={Boolean(habit)} value={trackingMode} onChange={(e) => setMode(e.target.value as TrackingMode)}>
           {TRACKING_MODES.map((m) => (
             <option key={m} value={m}>
               {MODE_LABEL[m]}
@@ -107,7 +112,7 @@ export function CreateHabit({ onDone }: { onDone: () => void }) {
         </p>
       )}
       <Button type="submit" className="self-start" disabled={create.isPending}>
-        {create.isPending ? "Saving…" : "Add habit"}
+        {create.isPending ? "Saving…" : habit ? "Save changes" : "Add habit"}
       </Button>
     </form>
   );

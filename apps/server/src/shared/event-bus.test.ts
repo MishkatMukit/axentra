@@ -28,7 +28,7 @@ describe("publish", () => {
     expect(add).toHaveBeenCalledWith("analytics.recalc_readiness", { ...payload, requestId: "req_xyz" });
   });
 
-  it("logs instead of throwing when Redis is down, so the committed request still succeeds", async () => {
+  it("logs instead of throwing when queueing fails, so the committed request still succeeds", async () => {
     ROUTES["habit.day_updated"] = { queue: "analytics-rollup", job: "analytics.recalc_readiness" };
     add.mockRejectedValue(new Error("Stream isn't writeable"));
     await expect(publish("habit.day_updated", payload)).resolves.toBeUndefined();

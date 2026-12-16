@@ -1,9 +1,6 @@
-import RedisMock from "ioredis-mock";
 import request from "supertest";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
-
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 
 const app = createApp();
 

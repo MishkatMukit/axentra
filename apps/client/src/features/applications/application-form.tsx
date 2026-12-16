@@ -10,7 +10,7 @@ import {
   WORK_MODES,
 } from "@axentra/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
@@ -48,6 +48,7 @@ type Props = {
 // Shared by create and edit. On edit the status select is hidden: status moves through its own endpoint.
 export function ApplicationForm({ initial, submitLabel, pending, error, onSubmit }: Props) {
   const {
+    control,
     register,
     handleSubmit,
     formState: { errors },
@@ -63,28 +64,46 @@ export function ApplicationForm({ initial, submitLabel, pending, error, onSubmit
         <TextField label="Position" error={errors.position?.message} {...register("position")} />
         <TextField label="Applied on" type="date" error={errors.appliedDate?.message} {...register("appliedDate")} />
         <TextField label="Location" error={errors.location?.message} {...register("location")} />
-        <SelectField label="Job type" {...register("jobType")}>
-          {JOB_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {JOB_TYPE_LABEL[t]}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Work mode" {...register("workMode")}>
-          {WORK_MODES.map((m) => (
-            <option key={m} value={m}>
-              {WORK_MODE_LABEL[m]}
-            </option>
-          ))}
-        </SelectField>
+        <Controller
+          control={control}
+          name="jobType"
+          render={({ field }) => (
+            <SelectField label="Job type" name={field.name} value={field.value} onValueChange={field.onChange}>
+              {JOB_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {JOB_TYPE_LABEL[t]}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        />
+        <Controller
+          control={control}
+          name="workMode"
+          render={({ field }) => (
+            <SelectField label="Work mode" name={field.name} value={field.value} onValueChange={field.onChange}>
+              {WORK_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {WORK_MODE_LABEL[m]}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        />
         {!initial && (
-          <SelectField label="Status" {...register("status")}>
-            {JOB_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </SelectField>
+          <Controller
+            control={control}
+            name="status"
+            render={({ field }) => (
+              <SelectField label="Status" name={field.name} value={field.value} onValueChange={field.onChange}>
+                {JOB_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_LABEL[s]}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+          />
         )}
         <TextField label="Salary range" error={errors.salaryRange?.message} {...register("salaryRange")} />
       </div>

@@ -6,9 +6,14 @@ import { BookOpen, Briefcase, CalendarCheck, ChevronDown, LogOut, Mic, Plus, Sea
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Menu, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { MorphSearch, type MorphSearchHandle, type SearchItem } from "@/components/motion/morph-search";
 import { useSkillMasteries } from "@/features/analytics/api";
 import { useBoard } from "@/features/applications/api";
+import { useToday } from "@/features/habits/api";
+import { useResumes } from "@/features/resumes/api";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -23,8 +28,7 @@ const PAGE_META: { match: string; title: string; section: string }[] = [
   { match: "/prep", title: "Prep Drills", section: "Prep" },
   { match: "/interviews/", title: "Voice Interview Session", section: "Interviews" },
   { match: "/interviews", title: "Voice Mock Interviews", section: "Interviews" },
-  { match: "/habits/matrix", title: "12-Week Matrix", section: "Habits" },
-  { match: "/habits", title: "Today Habits", section: "Habits" },
+  { match: "/habits", title: "Daily Habits", section: "Habits" },
   { match: "/settings", title: "Account & Preferences", section: "Settings" },
 ];
 
@@ -43,16 +47,13 @@ const BASE_SEARCH_ITEMS: SearchItem[] = [
   { title: "Prep drill launcher", subtitle: "Practice · Topic, generic & job-post", href: "/prep", keywords: "study quiz mcq" },
   { title: "Quick generic drill", subtitle: "Practice · Biased by weak spots", href: "/prep?mode=GENERIC", keywords: "weak spots mixed" },
   { title: "Voice mock interviews", subtitle: "Practice · WebRTC sessions & scorecards", href: "/interviews", keywords: "mic gemini" },
-  { title: "Today habits", subtitle: "Daily system · Check-ins & streak", href: "/habits", keywords: "log checkin" },
-  { title: "Habit 12-week matrix", subtitle: "Daily system · Heatmap & streaks", href: "/habits/matrix", keywords: "grid consistency" },
+  { title: "Daily habits", subtitle: "Daily system · Check-ins, streaks & 12-week matrix", href: "/habits", keywords: "log checkin grid consistency heatmap" },
   { title: "Account & preferences", subtitle: "Settings · Timezone, cutoff & password", href: "/settings", keywords: "profile password" },
 ];
 
 const initialsOf = (name?: string | null, email?: string | null) => {
-  const source = (name || email || "AX").trim();
-  const parts = source.split(/[\s@._-]+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
-  return source.slice(0, 2).toUpperCase();
+  const parts = (name || email || "AX").trim().split(/[\s@._-]+/).filter(Boolean);
+  return (parts.length >= 2 ? `${parts[0]![0]}${parts[1]![0]}` : (parts[0] ?? "AX").slice(0, 2)).toUpperCase();
 };
 
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
@@ -62,9 +63,10 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => api<Profile>("/profile/me") });
   const boardApps = useBoard();
   const skillMasteries = useSkillMasteries();
+  const resumes = useResumes();
+  const todayHabits = useToday();
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const searchRef = useRef<MorphSearchHandle>(null);
 
   useEffect(() => {
@@ -78,22 +80,6 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
-
   const searchItems = useMemo<SearchItem[]>(() => {
     const apps: SearchItem[] = (boardApps.data ?? []).slice(0, 20).map((a) => ({
       title: `${a.position} · ${a.companyName}`,
@@ -101,22 +87,31 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
       href: "/applications",
       keywords: `${a.companyName} ${a.position} ${a.status}`,
     }));
+    const docs: SearchItem[] = (resumes.data ?? []).slice(0, 12).map((doc) => ({
+      title: doc.title,
+      subtitle: "Resume · Master CV",
+      href: `/resumes/${doc.id}`,
+      keywords: `${doc.title} resume cv`,
+    }));
+    const habits: SearchItem[] = (todayHabits.data?.habits ?? []).slice(0, 12).map(({ habit }) => ({
+      title: habit.name,
+      subtitle: "Daily habit · Today",
+      href: "/habits",
+      keywords: `${habit.name} ${habit.category} habit`,
+    }));
     const skills: SearchItem[] = (skillMasteries.data ?? []).slice(0, 12).map((s) => ({
       title: `Drill ${s.displayName}`,
       subtitle: `Weak spot · ${s.ewmaScore.toFixed(1)} / 100`,
       href: `/prep?mode=TOPIC_BASED&topic=${encodeURIComponent(s.displayName)}`,
       keywords: `${s.displayName} ${s.skillTagSlug} prep`,
     }));
-    return [...BASE_SEARCH_ITEMS, ...apps, ...skills];
-  }, [boardApps.data, skillMasteries.data]);
+    return [...BASE_SEARCH_ITEMS, ...apps, ...docs, ...habits, ...skills];
+  }, [boardApps.data, resumes.data, todayHabits.data, skillMasteries.data]);
 
   const current = PAGE_META.find((m) => pathname === m.match || pathname.startsWith(m.match)) ?? {
     title: "Workspace",
     section: "Axentra",
   };
-  const displayName = profile.data?.fullName || user?.email?.split("@")[0] || "Candidate";
-  const subtitle = profile.data?.headline || user?.email || "";
-  const initials = initialsOf(profile.data?.fullName, user?.email);
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface/95 px-4 backdrop-blur md:px-8">
@@ -132,7 +127,7 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           <MorphSearch
             ref={searchRef}
             items={searchItems}
-            placeholder="Search pages, roles, skills…"
+            placeholder="Quick search across Axentra"
             clearOnSelect
             onSelect={(item) => {
               if (item.href) router.push(item.href);
@@ -150,58 +145,34 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
 
-        <div ref={menuRef} className="relative">
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            onClick={() => setMenuOpen((o) => !o)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink-950 px-3 text-[12px] font-medium text-white transition-colors hover:bg-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-950"
-          >
+        <Menu>
+          <MenuTrigger className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-ink-950 px-3 text-[12px] font-medium text-white transition-colors hover:bg-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-950">
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Create</span>
             <ChevronDown className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
-          </button>
-
-          {menuOpen && (
-            <div
-              role="menu"
-              aria-label="Quick create actions"
-              className="absolute right-0 mt-1.5 w-52 rounded-lg border border-border bg-surface p-1 shadow-lg"
-            >
-              {QUICK_LINKS.map(({ href, label, icon: Icon }) => (
-                <Link
-                  key={href}
-                  role="menuitem"
-                  href={href}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12px] font-medium text-ink-950 hover:bg-surface-muted"
-                >
-                  <Icon className="h-3.5 w-3.5 text-mint-700" aria-hidden="true" />
-                  {label}
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
+          </MenuTrigger>
+          <MenuPopup align="end" className="w-52" aria-label="Quick create actions">
+            {QUICK_LINKS.map(({ href, label, icon: Icon }) => (
+              <MenuLinkItem key={href} render={<Link href={href} />} closeOnClick>
+                <Icon className="h-3.5 w-3.5 text-mint-700" aria-hidden="true" />
+                <span>{label}</span>
+              </MenuLinkItem>
+            ))}
+          </MenuPopup>
+        </Menu>
 
         <Link
           href="/settings"
-          className="hidden items-center gap-2 rounded-md border border-border bg-surface px-2 py-1 transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ink-950 sm:flex"
-          title="Account settings"
+          aria-label="Account settings"
+          title={profile.data?.fullName || user?.email || "Account settings"}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-mint-500 font-display text-[11px] font-bold text-ink-950 transition-colors hover:bg-mint-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-950"
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-mint-500 font-display text-[11px] font-bold text-ink-950">
-            {initials}
-          </span>
-          <span className="hidden max-w-36 flex-col text-left leading-tight xl:flex">
-            <span className="truncate text-[12px] font-medium text-ink-950">{displayName}</span>
-            <span className="truncate text-[10px] text-text-muted">{subtitle}</span>
-          </span>
+          {initialsOf(profile.data?.fullName, user?.email)}
         </Link>
 
         <button
           type="button"
-          onClick={signOut}
+          onClick={() => setConfirmingSignOut(true)}
           aria-label="Sign out"
           title="Sign out"
           className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-text-muted transition-colors hover:bg-surface-muted hover:text-ink-950 focus-visible:outline-2 focus-visible:outline-ink-950"
@@ -209,6 +180,15 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
+      <Dialog open={confirmingSignOut} onClose={() => setConfirmingSignOut(false)} title="Sign out?">
+        <p className="text-[15px] text-text-muted">You will need to sign in again to get back to your workspace.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConfirmingSignOut(false)}>
+            Stay signed in
+          </Button>
+          <Button onClick={() => void signOut()}>Sign out</Button>
+        </div>
+      </Dialog>
     </header>
   );
 }

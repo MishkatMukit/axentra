@@ -1,15 +1,11 @@
 import express from "express";
-import RedisMock from "ioredis-mock";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { describe, expect, it, vi } from "vitest";
-import { redis } from "../../config/redis.js";
+import { beforeEach, describe, expect, it } from "vitest";
 import catchAsync from "../utils/catchAsync.js";
 import { globalErrorHandler } from "./globalErrorHandler.js";
-import { idempotency } from "./idempotency.js";
+import { clearIdempotencyStore, idempotency } from "./idempotency.js";
 import { requestId } from "./requestId.js";
-
-vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 
 const makeApp = (handler: () => Promise<{ status: number; body: unknown }>) => {
   const app = express();
@@ -31,6 +27,8 @@ const makeApp = (handler: () => Promise<{ status: number; body: unknown }>) => {
 };
 
 describe("idempotency middleware", () => {
+  beforeEach(() => clearIdempotencyStore());
+
   it("replays the cached response without re-running the handler", async () => {
     let runs = 0;
     const app = makeApp(async () => ({ status: 201, body: { run: ++runs } }));
@@ -65,16 +63,19 @@ describe("idempotency middleware", () => {
   });
 
   it("returns 409 while the first request is still running", async () => {
+    let entered!: () => void;
+    const onEnter = new Promise<void>((r) => (entered = r));
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const app = makeApp(async () => {
+      entered();
       await gate;
       return { status: 201, body: { ok: true } };
     });
     const key = randomUUID();
 
     const first = request(app).post("/check-ins").set("Idempotency-Key", key).then((r) => r);
-    await vi.waitFor(async () => expect(await redis.get(`idem:u1:POST:/check-ins:${key}`)).toBe("pending"));
+    await onEnter;
     const second = await request(app).post("/check-ins").set("Idempotency-Key", key);
     release();
 

@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import config from "../../config/index.js";
-import { redis } from "../../config/redis.js";
 import { AppError } from "../../shared/errors.js";
 
 // What identity.service needs from Google, with no Passport types leaking past this file
@@ -16,8 +15,14 @@ export type GoogleIdentity = {
   avatarUrl?: string;
 };
 
-const STATE_TTL_SECONDS = 300;
-const stateKey = (state: string) => `oauth:state:${state}`;
+const STATE_TTL_MS = 300 * 1000;
+const oauthStates = new Map<string, number>();
+
+const pruneExpiredStates = (now: number) => {
+  for (const [key, expiresAt] of oauthStates) {
+    if (expiresAt <= now) oauthStates.delete(key);
+  }
+};
 
 export const googleEnabled = Boolean(config.google.client_id && config.google.client_secret);
 
@@ -50,23 +55,23 @@ if (googleEnabled) {
 const requireGoogle: RequestHandler = (_req, _res, next) =>
   next(googleEnabled ? undefined : new AppError("Google sign-in is not configured", httpStatus.SERVICE_UNAVAILABLE));
 
-// Step 1: store a single-use CSRF state in Redis, then redirect to Google's consent screen
-const start: RequestHandler = async (req, res, next) => {
+// Step 1: store a single-use CSRF state in memory, then redirect to Google's consent screen
+const start: RequestHandler = (req, res, next) => {
+  const now = Date.now();
+  if (oauthStates.size > 1000) pruneExpiredStates(now);
   const state = randomBytes(24).toString("base64url");
-  try {
-    await redis.set(stateKey(state), "1", "EX", STATE_TTL_SECONDS);
-  } catch {
-    // Fail closed: without a stored state the callback could not be verified
-    return next(new AppError("Sign-in is temporarily unavailable", httpStatus.SERVICE_UNAVAILABLE));
-  }
+  oauthStates.set(state, now + STATE_TTL_MS);
   passport.authenticate("google", { session: false, scope: ["profile", "email"], state })(req, res, next);
 };
 
-// Step 2: consume the state (GETDEL makes replays fail), then let Passport exchange the code
-const callback: RequestHandler = async (req, res, next) => {
+// Step 2: consume the state atomically (delete makes replays fail), then let Passport exchange the code
+const callback: RequestHandler = (req, res, next) => {
   const state = typeof req.query.state === "string" ? req.query.state : "";
-  const known = state ? await redis.getdel(stateKey(state)).catch(() => null) : null;
-  if (!known) return next(new AppError("Sign-in link expired or was already used", httpStatus.UNAUTHORIZED));
+  const expiresAt = state ? oauthStates.get(state) : undefined;
+  if (state) oauthStates.delete(state);
+  if (!expiresAt || expiresAt <= Date.now()) {
+    return next(new AppError("Sign-in link expired or was already used", httpStatus.UNAUTHORIZED));
+  }
 
   passport.authenticate("google", { session: false }, (err: unknown, identity: GoogleIdentity | false) => {
     if (err || !identity) return next(err ?? new AppError("Google sign-in failed", httpStatus.UNAUTHORIZED));

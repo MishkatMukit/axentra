@@ -6,7 +6,7 @@ Repository guidance for AI coding agents working in **Axentra** (monorepo for jo
 
 - **Runtime:** Node.js `>=24` (see `.nvmrc`), npm workspaces, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`).
 - **`packages/contracts` (`@axentra/contracts`):** Shared Zod schemas and TypeScript DTOs used by server and client.
-- **`apps/server` (`@axentra/server`):** Express 5 REST API (`/api/v1/*`), BullMQ background worker, Prisma 7 (`postgresql`), `ioredis`, Passport (Google OAuth), `@google/genai`, `@react-pdf/renderer`, Cloudinary.
+- **`apps/server` (`@axentra/server`):** Express 5 REST API (`/api/v1/*`), in-process async job runner, Prisma 7 (`postgresql`), Passport (Google OAuth), `@google/genai`, `@react-pdf/renderer`, Cloudinary.
 - **`apps/client` (`@axentra/client`):** Next.js App Router (port 3000), React 19, Tailwind CSS v4, TanStack Query, React Hook Form + `@hookform/resolvers`, `motion`, `lucide-react`.
 
 ## Common Commands
@@ -14,7 +14,7 @@ Repository guidance for AI coding agents working in **Axentra** (monorepo for jo
 Run from the repo root unless noted:
 
 ```bash
-npm run dev          # Start API (4000), WORKER, and WEB (3000) concurrently
+npm run dev          # Start API (4000) and WEB (3000) concurrently
 npm run build        # Build @axentra/contracts first, then server and client
 npm run typecheck    # Typecheck all workspaces (uses TS "development" condition)
 npm run lint         # ESLint across the repo (module boundaries + jsx-a11y)
@@ -24,11 +24,11 @@ npm run db:generate  # Regenerate Prisma client in apps/server
 ```
 
 - **Contracts build gotcha:** `typecheck`, `tsx`, and `vitest` resolve `@axentra/contracts` directly to `packages/contracts/src/*.ts` via the `"development"` export condition. Production `next build` and server `build` read `packages/contracts/dist/`, so rebuild contracts before building either app individually (root `npm run build` does this in order).
-- **Integration tests:** Server DB/Redis integration tests use `describe.skipIf(!process.env.TEST_DATABASE_URL)` and `describe.skipIf(!process.env.TEST_REDIS_URL)`, so `npm test` passes offline and in CI without live services. Set `TEST_DATABASE_URL` / `TEST_REDIS_URL` when verifying DB or BullMQ changes.
+- **Integration tests:** Server DB integration tests use `describe.skipIf(!process.env.TEST_DATABASE_URL)`, so `npm test` passes offline and in CI without live services. Set `TEST_DATABASE_URL` when verifying DB changes.
 
 ## Server Architecture & Boundaries (`apps/server`)
 
-- **Three-process design:** `src/server.ts` serves HTTP (`src/app.ts`); `src/worker.ts` runs BullMQ workers across `ai-heavy`, `document-render`, `analytics-rollup`, and `maintenance` queues (`src/shared/queue.ts`).
+- **Two-process design:** `src/server.ts` serves HTTP (`src/app.ts`), WebSockets, and the in-process async job runner across `ai-heavy`, `document-render`, `analytics-rollup`, and `maintenance` lanes (`src/shared/queue.ts`).
 - **Module anatomy (`src/modules/<domain>/`):** `*.routes.ts`, `*.controller.ts`, `*.service.ts`, `*.repository.ts`, optional `*.jobs.ts`, and `index.ts` (public facade).
 - **Enforced ESLint boundaries (`eslint.config.mjs`):**
   - Cross-module imports under `src/modules/**` **must** import from the target module's `index.ts` facade (never `../*/*.repository*`, `../*/*.service*`, or `../*/*.controller*`).
@@ -40,8 +40,8 @@ npm run db:generate  # Regenerate Prisma client in apps/server
   - Use `sendResponse` (`src/shared/utils/sendResponse.ts`) for success envelopes (`{ success, statusCode, message, data, meta }`) and throw `AppError` (`src/shared/errors.ts`) for operational errors handled by `globalErrorHandler`.
   - Keep static route paths (e.g., `/funnel`, `/versions/:versionId`) registered above parameterized routes (`/:id`, `/:docId`).
 - **Async jobs & idempotency:**
-  - `publish()` (`src/shared/event-bus.ts`) routes domain events to BullMQ and propagates `requestId` via `AsyncLocalStorage` (`src/shared/middleware/requestId.ts`). Register new `*.jobs.ts` handlers in `src/worker.ts`.
-  - `idempotency` middleware (`src/shared/middleware/idempotency.ts`) requires an `Idempotency-Key` UUID header, mounts after `auth`, and fails closed (`503`) if Redis is unavailable.
+  - `publish()` (`src/shared/event-bus.ts`) routes domain events to the in-process runner and propagates `requestId` via `AsyncLocalStorage` (`src/shared/middleware/requestId.ts`). Register new `*.jobs.ts` handlers in `src/server.ts`.
+  - `idempotency` middleware (`src/shared/middleware/idempotency.ts`) requires an `Idempotency-Key` UUID header, mounts after `auth`, and caches responses in memory.
 - **Ports & env config (`src/config/index.ts`, `src/infrastructure/`):** Env vars are Zod-validated at boot (see `apps/server/.env.example`). `GOOGLE_CLIENT_ID`/`SECRET`, `GEMINI_API_KEY`, and `CLOUDINARY_*` are optional at boot and return `503` when invoked without credentials.
 
 ## Client Conventions (`apps/client`)

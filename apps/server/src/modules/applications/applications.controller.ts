@@ -36,9 +36,18 @@ const update = catchAsync(async (req, res) => {
   });
 });
 
+const changeStatus = catchAsync(async (req, res) => {
+  sendResponse<ApplicationDetail>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Status updated",
+    data: await applicationsService.changeStatus(req.user!.id, String(req.params.id), req.body),
+  });
+});
+
 const remove = catchAsync(async (req, res) => {
   await applicationsService.remove(req.user!.id, String(req.params.id));
   res.status(httpStatus.NO_CONTENT).end();
 });
 
-export const applicationsController = { create, list, get, update, remove };
+export const applicationsController = { create, list, get, update, changeStatus, remove };

@@ -1,4 +1,9 @@
-import { CreateApplicationSchema, ListApplicationsQuerySchema, UpdateApplicationSchema } from "@axentra/contracts";
+import {
+  CreateApplicationSchema,
+  ListApplicationsQuerySchema,
+  UpdateApplicationSchema,
+  UpdateStatusSchema,
+} from "@axentra/contracts";
 import { Router } from "express";
 import { auth } from "../../shared/middleware/auth.js";
 import { validate } from "../../shared/middleware/validate.js";
@@ -13,3 +18,4 @@ applicationsRoutes.post("/", validate(CreateApplicationSchema), applicationsCont
 applicationsRoutes.get("/:id", applicationsController.get);
 applicationsRoutes.patch("/:id", validate(UpdateApplicationSchema), applicationsController.update);
 applicationsRoutes.delete("/:id", applicationsController.remove);
+applicationsRoutes.patch("/:id/status", validate(UpdateStatusSchema), applicationsController.changeStatus);

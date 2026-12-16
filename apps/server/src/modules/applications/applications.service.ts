@@ -6,6 +6,7 @@ import type {
   PageMeta,
   ParsedJd,
   UpdateApplicationInput,
+  UpdateStatusInput,
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
@@ -65,8 +66,13 @@ const update = async (userId: string, id: string, input: UpdateApplicationInput)
   return getDetail(userId, id);
 };
 
+const changeStatus = async (userId: string, id: string, { status, note }: UpdateStatusInput): Promise<ApplicationDetail> => {
+  if (!(await applicationsRepository.changeStatus(userId, id, status, note))) throw notFound();
+  return getDetail(userId, id);
+};
+
 const remove = async (userId: string, id: string): Promise<void> => {
   if (!(await applicationsRepository.softDelete(userId, id))) throw notFound();
 };
 
-export const applicationsService = { create, list, getDetail, update, remove };
+export const applicationsService = { create, list, getDetail, update, changeStatus, remove };

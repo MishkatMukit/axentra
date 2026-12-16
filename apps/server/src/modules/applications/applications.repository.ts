@@ -1,4 +1,4 @@
-import type { CreateApplicationInput, ListApplicationsQuery, UpdateApplicationInput } from "@axentra/contracts";
+import type { CreateApplicationInput, JobStatus, ListApplicationsQuery, UpdateApplicationInput } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
@@ -63,7 +63,20 @@ const softDelete = async (userId: string, id: string) => {
   return count === 1;
 };
 
+// One transaction: status update + history row (spec section 5.2). Returns false if not found or
+// if another request changed the status between our read and write.
+const changeStatus = (userId: string, id: string, toStatus: JobStatus, note?: string) =>
+  prisma.$transaction(async (tx) => {
+    const current = await tx.jobApplication.findFirst({ where: owned(userId, id), select: { status: true } });
+    if (!current) return false;
+    if (current.status === toStatus) return true;
+    const { count } = await tx.jobApplication.updateMany({ where: { ...owned(userId, id), status: current.status }, data: { status: toStatus } });
+    if (count !== 1) return false;
+    await tx.applicationStatusHistory.create({ data: { jobApplicationId: id, fromStatus: current.status, toStatus, note } });
+    return true;
+  });
+
 export type ApplicationRow = Awaited<ReturnType<typeof create>>;
 export type ApplicationDetailRow = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
-export const applicationsRepository = { create, list, findById, update, softDelete };
+export const applicationsRepository = { create, list, findById, update, softDelete, changeStatus };

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../config/prisma.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
@@ -85,6 +85,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("applications (integration)", ()
     expect((await asUser(alice).get("/?q=hooli")).body.meta.total).toBe(0);
     // Soft delete keeps the row
     expect(await prisma.jobApplication.findUnique({ where: { id } })).toMatchObject({ deletedAt: expect.any(Date) });
+  });
+
+  it("moves status and appends history in one step", async () => {
+    const { body } = await asUser(alice).post("/", { ...base, companyName: "Stark" });
+    const id = body.data.id;
+
+    const res = await asUser(alice).patch(`/${id}/status`, { status: "SCREENING", note: "Recruiter call" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("SCREENING");
+    expect(res.body.data.statusHistory.at(-1)).toMatchObject({ fromStatus: "APPLIED", toStatus: "SCREENING", note: "Recruiter call" });
+
+    // Same status again is a no-op, not a duplicate history row
+    const again = await asUser(alice).patch(`/${id}/status`, { status: "SCREENING" });
+    expect(again.body.data.statusHistory).toHaveLength(2);
+    expect((await asUser(bob).patch(`/${id}/status`, { status: "OFFER" })).status).toBe(404);
+  });
+
+  it("leaves the status unchanged when the history insert fails", async () => {
+    const { body } = await asUser(alice).post("/", { ...base, companyName: "Wayne" });
+    const id = body.data.id;
+
+    // Hand the transaction a client whose history insert throws; the real DB transaction must roll back
+    const realTransaction = prisma.$transaction.bind(prisma) as (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>;
+    const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce(((fn: (tx: object) => Promise<unknown>) =>
+      realTransaction((tx) =>
+        fn(new Proxy(tx as object, {
+          get: (target, key) =>
+            key === "applicationStatusHistory"
+              ? { create: () => Promise.reject(new Error("history insert failed")) }
+              : Reflect.get(target, key),
+        })),
+      )) as never);
+
+    const res = await asUser(alice).patch(`/${id}/status`, { status: "OFFER" });
+    spy.mockRestore();
+
+    expect(res.status).toBe(500);
+    const row = await prisma.jobApplication.findUnique({ where: { id }, include: { statusHistory: true } });
+    expect(row?.status).toBe("APPLIED");
+    expect(row?.statusHistory).toHaveLength(1);
   });
 
   it("does not let PATCH change the status", async () => {

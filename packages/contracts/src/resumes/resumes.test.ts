@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CreateTailorRunSchema, ResumeJsonSchema } from "./resumes.ts";
+import { ApproveTailorRunSchema, CreateTailorRunSchema, ResumeJsonSchema } from "./resumes.ts";
 
 const cv = {
   basics: { fullName: "Ada", email: "", phone: "", location: "", links: [] },
@@ -32,5 +32,19 @@ describe("CreateTailorRunSchema", () => {
   it("requires a non-empty jobApplicationId", () => {
     expect(CreateTailorRunSchema.safeParse({ jobApplicationId: "app_123" }).success).toBe(true);
     expect(CreateTailorRunSchema.safeParse({ jobApplicationId: "   " }).success).toBe(false);
+  });
+});
+
+describe("ApproveTailorRunSchema", () => {
+  it("requires editedText when action is EDIT", () => {
+    expect(
+      ApproveTailorRunSchema.safeParse({ bullets: [{ bulletId: "exp_1_b1", action: "EDIT", editedText: "" }] }).success,
+    ).toBe(false);
+    expect(
+      ApproveTailorRunSchema.safeParse({
+        summary: { action: "ACCEPT" },
+        bullets: [{ bulletId: "exp_1_b1", action: "EDIT", editedText: "Rewrote bullet" }],
+      }).success,
+    ).toBe(true);
   });
 });

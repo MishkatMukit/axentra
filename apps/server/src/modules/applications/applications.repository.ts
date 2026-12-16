@@ -85,6 +85,11 @@ const softDelete = async (userId: string, id: string) => {
   return count === 1;
 };
 
+const linkResumeVersion = async (userId: string, id: string, resumeVersionId: string) => {
+  const { count } = await prisma.jobApplication.updateMany({ where: owned(userId, id), data: { resumeVersionId } });
+  return count === 1;
+};
+
 // One transaction: status update + history row (spec section 5.2). Returns false if not found or
 // if another request changed the status between our read and write.
 const changeStatus = (userId: string, id: string, toStatus: JobStatus, note?: string) =>
@@ -116,6 +121,7 @@ export const applicationsRepository = {
   findJobContext,
   saveParsedJd,
   softDelete,
+  linkResumeVersion,
   changeStatus,
   funnelData,
 };

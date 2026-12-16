@@ -1,6 +1,6 @@
 import type { ResumeJson } from "@axentra/contracts";
 import { describe, expect, it } from "vitest";
-import { containsTerm, groundTailorResult } from "./tailor.js";
+import { applyTailorDiff, containsTerm, groundTailorResult } from "./tailor.js";
 
 const cv: ResumeJson = {
   basics: { fullName: "Ada Lovelace", email: "ada@example.com", phone: "", location: "", links: [] },
@@ -87,5 +87,50 @@ describe("groundTailorResult", () => {
         rationale: "Emphasizes core backend stack",
       },
     ]);
+  });
+});
+
+describe("applyTailorDiff", () => {
+  it("applies accepted and edited items while leaving rejected and untouched bullets intact", () => {
+    const patched = applyTailorDiff(
+      cv,
+      {
+        summary: { originalText: cv.summary, proposedText: "Updated summary", matchedJdKeywords: [], rationale: "Clearer" },
+        bullets: [
+          {
+            bulletId: "exp_1_b1",
+            section: "experience",
+            parentLabel: "Acme — Backend Engineer",
+            originalText: "Built REST APIs in Node.js and PostgreSQL.",
+            proposedText: "Designed Node.js and PostgreSQL REST APIs.",
+            matchedJdKeywords: ["Node.js"],
+            rationale: "Stronger verb",
+          },
+          {
+            bulletId: "exp_1_b2",
+            section: "experience",
+            parentLabel: "Acme — Backend Engineer",
+            originalText: "Reduced query latency by 35% with index tuning.",
+            proposedText: "Cut query latency 35% via PostgreSQL tuning.",
+            matchedJdKeywords: ["PostgreSQL"],
+            rationale: "Shorter",
+          },
+        ],
+      },
+      {
+        summary: { action: "REJECT" },
+        bullets: [
+          { bulletId: "exp_1_b1", action: "ACCEPT" },
+          { bulletId: "exp_1_b2", action: "EDIT", editedText: "Slashed PostgreSQL latency by 35% through index optimization." },
+        ],
+      },
+    );
+
+    expect(patched.summary).toBe(cv.summary);
+    expect(patched.experience[0]?.bullets).toEqual([
+      { bulletId: "exp_1_b1", text: "Designed Node.js and PostgreSQL REST APIs." },
+      { bulletId: "exp_1_b2", text: "Slashed PostgreSQL latency by 35% through index optimization." },
+    ]);
+    expect(patched.projects[0]?.bullets[0]?.text).toBe("Implemented job tracking workflows.");
   });
 });

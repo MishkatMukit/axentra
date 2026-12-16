@@ -1,4 +1,7 @@
 import type {
+  ApproveTailorResult,
+  ApproveTailorRunInput,
+  ListTailorRunsQuery,
   ProposedTailorDiff,
   ResumeDocument,
   ResumeDocumentDetail,
@@ -14,6 +17,7 @@ import { AppError } from "../../shared/errors.js";
 import { publish } from "../../shared/event-bus.js";
 import { applicationsFacade } from "../applications/index.js";
 import { type ResumeDocumentRow, type ResumeTailorRunRow, type ResumeVersionRow, resumesRepository } from "./resumes.repository.js";
+import { applyTailorDiff } from "./tailor.js";
 
 const toSummary = (v: { id: string; versionNumber: number; createdAt: Date }): ResumeVersionSummary => ({
   id: v.id,
@@ -116,4 +120,38 @@ const getTailorRun = async (userId: string, runId: string): Promise<ResumeTailor
   return toTailorRun(row);
 };
 
-export const resumesService = { list, create, getDocument, getVersion, createVersion, download, requestTailor, getTailorRun };
+const listTailorRuns = async (userId: string, query: ListTailorRunsQuery): Promise<ResumeTailorRun[]> =>
+  (await resumesRepository.listTailorRuns(userId, query)).map(toTailorRun);
+
+const approveTailorRun = async (userId: string, runId: string, input: ApproveTailorRunInput): Promise<ApproveTailorResult> => {
+  const existing = await resumesRepository.findTailorRun(userId, runId);
+  if (!existing) throw new AppError("Tailor run not found", httpStatus.NOT_FOUND);
+  const job = await applicationsFacade.getJobContext(userId, existing.jobApplicationId);
+  const defaultSuffix = job ? `${job.companyName} — ${job.position}` : "Tailored";
+
+  const result = await resumesRepository.approveTailorRun(userId, runId, ({ sourceCv, diff, sourceDocTitle }) => ({
+    title: (input.title ?? `${sourceDocTitle} (${defaultSuffix})`).slice(0, 80),
+    structuredJson: applyTailorDiff(sourceCv, diff, input),
+  }));
+
+  if (result.kind === "NOT_FOUND") throw new AppError("Tailor run not found", httpStatus.NOT_FOUND);
+  if (result.kind === "NOT_READY") throw new AppError("Tailor run is not ready to approve", httpStatus.CONFLICT);
+  if (result.kind === "ALREADY_APPROVED") throw new AppError("Tailor run has already been approved", httpStatus.CONFLICT);
+
+  await applicationsFacade.linkResumeVersion(userId, result.run.jobApplicationId, result.version.id);
+  await publish("resume.version_created", { userId, versionId: result.version.id });
+  return { run: toTailorRun(result.run), version: toVersion(result.version) };
+};
+
+export const resumesService = {
+  list,
+  create,
+  getDocument,
+  getVersion,
+  createVersion,
+  download,
+  requestTailor,
+  getTailorRun,
+  listTailorRuns,
+  approveTailorRun,
+};

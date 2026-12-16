@@ -1,16 +1,19 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileDiff } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/field";
-import { useDownloadPdf, useResumeDocument, useResumeVersion, useSaveVersion } from "@/features/resumes/api";
+import { useApplications } from "@/features/applications/api";
+import { useDownloadPdf, useRequestTailor, useResumeDocument, useResumeVersion, useSaveVersion, useTailorRuns } from "@/features/resumes/api";
 import { EMPTY_RESUME, ResumeEditor } from "@/features/resumes/resume-editor";
 import { useAuth } from "@/lib/auth";
 
 export default function ResumeEditorPage({ params }: { params: Promise<{ docId: string }> }) {
   const { docId } = use(params);
+  const router = useRouter();
   const doc = useResumeDocument(docId);
   const save = useSaveVersion(docId);
   const { user } = useAuth();
@@ -19,6 +22,11 @@ export default function ResumeEditorPage({ params }: { params: Promise<{ docId: 
   const latestId = doc.data?.versions[0]?.id;
   const versionId = picked ?? latestId;
   const version = useResumeVersion(versionId);
+  const applications = useApplications({ page: 1, limit: 100 });
+  const tailorRuns = useTailorRuns(versionId);
+  const requestTailor = useRequestTailor();
+  const [selectedAppId, setSelectedAppId] = useState("");
+  const [tailorKey, setTailorKey] = useState(() => crypto.randomUUID());
   const [savedNumber, setSavedNumber] = useState<number | null>(null);
   const download = useDownloadPdf();
 
@@ -62,20 +70,85 @@ export default function ResumeEditorPage({ params }: { params: Promise<{ docId: 
       </div>
 
       {version.data && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!version.data.pdfReady || download.isPending}
-            onClick={() => download.mutate(version.data.id, { onSuccess: ({ url }) => window.location.assign(url) })}
-          >
-            {version.data.pdfReady ? (download.isPending ? "Preparing…" : `Download v${version.data.versionNumber} PDF`) : "Building PDF…"}
-          </Button>
-          {download.isError && (
-            <p role="alert" className="text-[13px] text-status-danger">
-              {download.error.message}
-            </p>
-          )}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!version.data.pdfReady || download.isPending}
+              onClick={() => download.mutate(version.data.id, { onSuccess: ({ url }) => window.location.assign(url) })}
+            >
+              {version.data.pdfReady ? (download.isPending ? "Preparing…" : `Download v${version.data.versionNumber} PDF`) : "Building PDF…"}
+            </Button>
+            {download.isError && (
+              <p role="alert" className="text-[13px] text-status-danger">
+                {download.error.message}
+              </p>
+            )}
+          </div>
+
+          <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-60 flex-1">
+                <SelectField
+                  label="Tailor this version to an application"
+                  value={selectedAppId}
+                  onChange={(e) => {
+                    setSelectedAppId(e.target.value);
+                    setTailorKey(crypto.randomUUID());
+                  }}
+                >
+                  <option value="">Select an application with a job description…</option>
+                  {(applications.data?.items ?? [])
+                    .filter((a) => a.hasJobDescription)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.companyName} — {a.position}
+                      </option>
+                    ))}
+                </SelectField>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!selectedAppId || requestTailor.isPending}
+                onClick={() =>
+                  requestTailor.mutate(
+                    { versionId: version.data.id, jobApplicationId: selectedAppId, key: tailorKey },
+                    {
+                      onSuccess: (run) => router.push(`/resumes/tailor/${run.id}`),
+                      onError: () => setTailorKey(crypto.randomUUID()),
+                    },
+                  )
+                }
+              >
+                <FileDiff aria-hidden className="size-3.5" />
+                {requestTailor.isPending ? "Starting…" : "Tailor CV"}
+              </Button>
+            </div>
+            {requestTailor.isError && (
+              <p role="alert" className="text-[13px] text-status-danger">
+                {requestTailor.error.message}
+              </p>
+            )}
+            {(tailorRuns.data?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[13px]">
+                <span className="text-text-muted">Recent runs:</span>
+                {tailorRuns.data!.slice(0, 5).map((r) => {
+                  const target = applications.data?.items.find((a) => a.id === r.jobApplicationId);
+                  return (
+                    <Link
+                      key={r.id}
+                      href={`/resumes/tailor/${r.id}`}
+                      className="rounded-sm border border-border bg-surface-muted px-2 py-0.5 text-[12px] text-text hover:border-ink-950/30"
+                    >
+                      {target ? target.companyName : "Tailor"} · {r.status.toLowerCase()}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
       )}
 

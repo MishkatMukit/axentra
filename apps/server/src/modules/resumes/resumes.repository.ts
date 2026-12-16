@@ -1,4 +1,4 @@
-import type { ProposedTailorDiff, ResumeJson } from "@axentra/contracts";
+import type { ListTailorRunsQuery, ProposedTailorDiff, ResumeJson } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
@@ -47,7 +47,18 @@ const findTailorRun = (userId: string, id: string) =>
 const findTailorRunWithSource = (userId: string, id: string) =>
   prisma.resumeTailorRun.findFirst({
     where: { id, userId },
-    include: { sourceVersion: { select: { structuredJson: true } } },
+    include: { sourceVersion: { select: { documentId: true, structuredJson: true, document: { select: { title: true } } } } },
+  });
+
+const listTailorRuns = (userId: string, { versionId, jobApplicationId }: ListTailorRunsQuery) =>
+  prisma.resumeTailorRun.findMany({
+    where: {
+      userId,
+      ...(versionId && { sourceVersionId: versionId }),
+      ...(jobApplicationId && { jobApplicationId }),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 25,
   });
 
 const completeTailorRun = (
@@ -81,6 +92,60 @@ const failTailorRun = (userId: string, id: string, errorMessage: string) =>
     data: { status: "FAILED", errorMessage: errorMessage.slice(0, 500), completedAt: new Date() },
   });
 
+const approveTailorRun = (
+  userId: string,
+  runId: string,
+  build: (params: {
+    sourceCv: ResumeJson;
+    diff: ProposedTailorDiff;
+    sourceDocTitle: string;
+    estimatedAtsAfter: number | null;
+  }) => { title: string; structuredJson: ResumeJson },
+) =>
+  prisma.$transaction(async (tx) => {
+    const run = await tx.resumeTailorRun.findFirst({
+      where: { id: runId, userId },
+      include: { sourceVersion: { select: { documentId: true, structuredJson: true, document: { select: { title: true } } } } },
+    });
+    if (!run) return { kind: "NOT_FOUND" as const };
+    if (run.status !== "COMPLETED" || !run.proposedDiffJson) return { kind: "NOT_READY" as const };
+    if (run.resultingVersionId) return { kind: "ALREADY_APPROVED" as const };
+
+    const { title, structuredJson } = build({
+      sourceCv: run.sourceVersion.structuredJson as ResumeJson,
+      diff: run.proposedDiffJson as ProposedTailorDiff,
+      sourceDocTitle: run.sourceVersion.document.title,
+      estimatedAtsAfter: run.estimatedAtsAfter,
+    });
+
+    const doc = await tx.resumeDocument.create({
+      data: {
+        userId,
+        title,
+        kind: "TAILORED",
+        parentDocId: run.sourceVersion.documentId,
+        versions: {
+          create: {
+            versionNumber: 1,
+            structuredJson,
+            atsMatchScore: run.estimatedAtsAfter,
+          },
+        },
+      },
+      include: { versions: true },
+    });
+    const version = doc.versions[0]!;
+
+    const { count } = await tx.resumeTailorRun.updateMany({
+      where: { id: runId, userId, status: "COMPLETED", resultingVersionId: null },
+      data: { resultingVersionId: version.id },
+    });
+    if (count !== 1) throw new Error("Tailor run already approved");
+
+    const updatedRun = await tx.resumeTailorRun.findUniqueOrThrow({ where: { id: runId } });
+    return { kind: "OK" as const, run: updatedRun, version };
+  });
+
 export type ResumeDocumentRow = Awaited<ReturnType<typeof findDocument>> & {};
 export type ResumeVersionRow = Awaited<ReturnType<typeof findVersion>> & {};
 export type ResumeTailorRunRow = Awaited<ReturnType<typeof createTailorRun>>;
@@ -95,6 +160,8 @@ export const resumesRepository = {
   createTailorRun,
   findTailorRun,
   findTailorRunWithSource,
+  listTailorRuns,
   completeTailorRun,
   failTailorRun,
+  approveTailorRun,
 };

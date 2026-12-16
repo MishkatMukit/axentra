@@ -1,4 +1,4 @@
-import type { ProposedTailorDiff, ResumeJson, TailorBulletDiff } from "@axentra/contracts";
+import { type ApproveTailorRunInput, type ProposedTailorDiff, type ResumeJson, ResumeJsonSchema, type TailorBulletDiff } from "@axentra/contracts";
 import { z } from "zod";
 
 export const TailorLlmOutputSchema = z.object({
@@ -115,4 +115,33 @@ export const groundTailorResult = (cv: ResumeJson, raw: TailorLlmOutput) => {
   const proposedDiff: ProposedTailorDiff = { summary, bullets };
 
   return { extractedJdKeywords, missingKeywords, proposedDiff, estimatedAtsBefore, estimatedAtsAfter };
+};
+
+/** Applies accepted or edited diff choices onto a cloned ResumeJson and validates against the canonical schema. */
+export const applyTailorDiff = (sourceCv: ResumeJson, diff: ProposedTailorDiff, approval: ApproveTailorRunInput): ResumeJson => {
+  const proposedBulletIds = new Set(diff.bullets.map((b) => b.bulletId));
+  const acceptedBullets = new Map<string, string>();
+  for (const decision of approval.bullets) {
+    if (!proposedBulletIds.has(decision.bulletId) || decision.action === "REJECT") continue;
+    const suggested = diff.bullets.find((b) => b.bulletId === decision.bulletId)!;
+    acceptedBullets.set(decision.bulletId, decision.action === "EDIT" ? decision.editedText! : suggested.proposedText);
+  }
+
+  let nextSummary = sourceCv.summary;
+  if (diff.summary && approval.summary && approval.summary.action !== "REJECT") {
+    nextSummary = approval.summary.action === "EDIT" ? approval.summary.editedText! : diff.summary.proposedText;
+  }
+
+  return ResumeJsonSchema.parse({
+    ...sourceCv,
+    summary: nextSummary,
+    experience: sourceCv.experience.map((exp) => ({
+      ...exp,
+      bullets: exp.bullets.map((b) => ({ ...b, text: acceptedBullets.get(b.bulletId) ?? b.text })),
+    })),
+    projects: sourceCv.projects.map((proj) => ({
+      ...proj,
+      bullets: proj.bullets.map((b) => ({ ...b, text: acceptedBullets.get(b.bulletId) ?? b.text })),
+    })),
+  });
 };

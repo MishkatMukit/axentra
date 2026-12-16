@@ -14,4 +14,7 @@ export const applicationsFacade = {
       parsedJd: (row.parsedJdJson as ParsedJd | null) ?? null,
     };
   },
+  linkResumeVersion(userId: string, applicationId: string, resumeVersionId: string) {
+    return applicationsRepository.linkResumeVersion(userId, applicationId, resumeVersionId);
+  },
 };

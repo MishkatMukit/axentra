@@ -129,6 +129,48 @@ export const ResumeTailorRunSchema = z.object({
   completedAt: z.string().nullable(),
 });
 
+export const ListTailorRunsQuerySchema = z.object({
+  versionId: z.string().trim().min(1).optional(),
+  jobApplicationId: z.string().trim().min(1).optional(),
+});
+
+const editDecision = <T extends z.ZodType<string>>(textSchema: T) =>
+  z
+    .object({
+      action: z.enum(["ACCEPT", "EDIT", "REJECT"]),
+      editedText: textSchema.optional(),
+    })
+    .superRefine((v, ctx) => {
+      if (v.action === "EDIT" && !v.editedText) {
+        ctx.addIssue({ code: "custom", path: ["editedText"], message: "Edited text is required" });
+      }
+    });
+
+export const ApprovedSummaryDecisionSchema = editDecision(z.string().trim().min(1, "Summary text is required").max(1500));
+
+export const ApprovedBulletDecisionSchema = z
+  .object({
+    bulletId: StableId,
+    action: z.enum(["ACCEPT", "EDIT", "REJECT"]),
+    editedText: z.string().trim().max(500).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.action === "EDIT" && !v.editedText) {
+      ctx.addIssue({ code: "custom", path: ["editedText"], message: "Edited bullet text is required" });
+    }
+  });
+
+export const ApproveTailorRunSchema = z.object({
+  title: required(80, "Title").optional(),
+  summary: ApprovedSummaryDecisionSchema.optional(),
+  bullets: z.array(ApprovedBulletDecisionSchema),
+});
+
+export const ApproveTailorResultSchema = z.object({
+  run: ResumeTailorRunSchema,
+  version: ResumeVersionSchema,
+});
+
 export type ResumeDownload = z.infer<typeof ResumeDownloadSchema>;
 export type ResumeJson = z.infer<typeof ResumeJsonSchema>;
 export type CreateResumeInput = z.infer<typeof CreateResumeSchema>;
@@ -143,3 +185,8 @@ export type TailorSummaryDiff = z.infer<typeof TailorSummaryDiffSchema>;
 export type TailorBulletDiff = z.infer<typeof TailorBulletDiffSchema>;
 export type ProposedTailorDiff = z.infer<typeof ProposedTailorDiffSchema>;
 export type ResumeTailorRun = z.infer<typeof ResumeTailorRunSchema>;
+export type ListTailorRunsQuery = z.infer<typeof ListTailorRunsQuerySchema>;
+export type ApprovedBulletDecision = z.infer<typeof ApprovedBulletDecisionSchema>;
+export type ApprovedSummaryDecision = z.infer<typeof ApprovedSummaryDecisionSchema>;
+export type ApproveTailorRunInput = z.infer<typeof ApproveTailorRunSchema>;
+export type ApproveTailorResult = z.infer<typeof ApproveTailorResultSchema>;

@@ -1,9 +1,11 @@
 "use client";
 
 import { JOB_STATUSES, type JobStatus } from "@axentra/contracts";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/field";
+import { useDownloadPdf, useResumeVersion } from "@/features/resumes/api";
 import { useApplication, useChangeStatus, useDeleteApplication, useUpdateApplication } from "./api";
 import { ApplicationForm } from "./application-form";
 import { STATUS_LABEL } from "./labels";
@@ -13,6 +15,8 @@ export function EditApplication({ id, onDone }: { id: string; onDone: () => void
   const update = useUpdateApplication(id);
   const changeStatus = useChangeStatus();
   const remove = useDeleteApplication();
+  const linkedResume = useResumeVersion(detail.data?.resumeVersionId ?? undefined);
+  const downloadPdf = useDownloadPdf();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (detail.isPending) {
@@ -45,6 +49,41 @@ export function EditApplication({ id, onDone }: { id: string; onDone: () => void
           </option>
         ))}
       </SelectField>
+
+      {(app.resumeVersionId || app.hasJobDescription) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-muted p-3 text-[13px]">
+          <div>
+            <p className="font-medium text-text">
+              {app.resumeVersionId
+                ? `Linked resume${linkedResume.data ? ` (v${linkedResume.data.versionNumber})` : ""}`
+                : "No tailored resume linked yet"}
+            </p>
+            {app.resumeVersionId && linkedResume.data && (
+              <p className="text-text-muted">{linkedResume.data.pdfReady ? "PDF ready" : "PDF building…"}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {app.resumeVersionId && linkedResume.data && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!linkedResume.data.pdfReady || downloadPdf.isPending}
+                onClick={() => downloadPdf.mutate(linkedResume.data.id, { onSuccess: ({ url }) => window.location.assign(url) })}
+              >
+                {linkedResume.data.pdfReady ? "Download PDF" : "Building…"}
+              </Button>
+            )}
+            <Link href={linkedResume.data ? `/resumes/${linkedResume.data.documentId}` : "/resumes"} className="text-mint-700 hover:underline">
+              {linkedResume.data ? "View resume" : "Tailor from resumes"}
+            </Link>
+          </div>
+          {downloadPdf.isError && (
+            <p role="alert" className="w-full text-[13px] text-status-danger">
+              {downloadPdf.error.message}
+            </p>
+          )}
+        </div>
+      )}
 
       <ApplicationForm
         key={app.id}

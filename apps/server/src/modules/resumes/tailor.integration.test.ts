@@ -7,12 +7,19 @@ import { logger } from "../../config/logger.js";
 import { prisma } from "../../config/prisma.js";
 import { llm } from "../../infrastructure/ai/index.js";
 import { signAccessToken } from "../../infrastructure/auth/jwt.js";
+import { storage } from "../../infrastructure/storage/index.js";
 import { publish } from "../../shared/event-bus.js";
 import { resumesJobs } from "./resumes.jobs.js";
 
 vi.mock("../../config/redis.js", () => ({ redis: new RedisMock() }));
 vi.mock("../../infrastructure/ai/index.js", () => ({ llm: { generateStructured: vi.fn() } }));
 vi.mock("../../shared/event-bus.js", () => ({ publish: vi.fn() }));
+vi.mock("../../infrastructure/storage/index.js", () => ({
+  storage: {
+    uploadBuffer: vi.fn(async ({ key, buffer }: { key: string; buffer: Buffer }) => ({ storageKey: key, bytes: buffer.length })),
+    getSignedDownloadUrl: vi.fn(async () => ({ url: "https://files.example/tailored-signed", expiresAt: new Date("2030-01-01T00:00:00Z") })),
+  },
+}));
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("resume tailoring (integration)", () => {
   const app = createApp();
@@ -160,6 +167,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("resume tailoring (integration)"
     expect(completed.body.data.proposedDiff.bullets).toHaveLength(1);
     expect(completed.body.data.proposedDiff.bullets[0].proposedText).not.toContain("Kubernetes");
     expect((await authAs(bobToken).get(`/resumes/tailor-runs/${runId}`)).status).toBe(404);
+
+    // Approve creates a TAILORED resume version linked to the application and compiles its PDF
+    const approveRes = await authAs(aliceToken).post(
+      `/resumes/tailor-runs/${runId}/approve`,
+      { bullets: [{ bulletId: "exp_1_b1", action: "EDIT", editedText: "Led Node.js REST APIs for backend services." }] },
+      randomUUID(),
+    );
+    expect(approveRes.status).toBe(202);
+    const tailoredVersionId = approveRes.body.data.version.id as string;
+    expect(approveRes.body.data.version.structuredJson.experience[0].bullets[0].text).toBe("Led Node.js REST APIs for backend services.");
+    expect(approveRes.body.data.run.resultingVersionId).toBe(tailoredVersionId);
+    expect(publish).toHaveBeenCalledWith("resume.version_created", { userId: aliceId, versionId: tailoredVersionId });
+
+    // Linked to application
+    const linkedApp = await authAs(aliceToken).get(`/applications/${appWithJdId}`);
+    expect(linkedApp.body.data.resumeVersionId).toBe(tailoredVersionId);
+
+    // Second approve with a fresh idempotency key returns 409
+    expect(
+      (await authAs(aliceToken).post(`/resumes/tailor-runs/${runId}/approve`, { bullets: [] }, randomUUID())).status,
+    ).toBe(409);
+
+    // Compile PDF and download linked tailored version
+    await resumesJobs["resumes.compile_pdf"]!.run({ userId: aliceId, versionId: tailoredVersionId }, logger);
+    const dl = await authAs(aliceToken).get(`/resumes/versions/${tailoredVersionId}/download`);
+    expect(dl.status).toBe(200);
+    expect(dl.body.data.url).toBe("https://files.example/tailored-signed");
+    expect(storage.uploadBuffer).toHaveBeenCalledTimes(1);
 
     // Final failure handler sets FAILED + errorMessage on a pending run
     const failedRun = await authAs(aliceToken).post(`/resumes/versions/${versionId}/tailor`, { jobApplicationId: appWithJdId }, randomUUID());

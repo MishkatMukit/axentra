@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, LogOut, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, LogOut, type LucideIcon, Settings } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 // Each module adds its page here when it lands
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function SidebarNav() {

@@ -2,3 +2,4 @@
 // tsc rewrites them to .js in dist (rewriteRelativeImportExtensions).
 export * from "./common/health.ts";
 export * from "./identity/auth.ts";
+export * from "./profile/profile.ts";

@@ -4,6 +4,7 @@ import express from "express";
 import config from "./config/index.js";
 import { healthRoutes } from "./modules/health/health.routes.js";
 import { identityRoutes } from "./modules/identity/identity.routes.js";
+import { profileRoutes } from "./modules/profile/profile.routes.js";
 import { globalErrorHandler } from "./shared/middleware/globalErrorHandler.js";
 import { notFound } from "./shared/middleware/notFound.js";
 import { requestId } from "./shared/middleware/requestId.js";
@@ -19,6 +20,7 @@ export const createApp = () => {
 
   app.use("/api/v1/health", healthRoutes);
   app.use("/api/v1/auth", identityRoutes);
+  app.use("/api/v1/profile", profileRoutes);
 
   app.use(notFound);
   app.use(globalErrorHandler);

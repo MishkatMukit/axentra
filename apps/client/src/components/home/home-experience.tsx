@@ -38,7 +38,7 @@ const PILLARS = [
   },
 ] as const;
 
-export function HomeExperience({ apiStatus }: { apiStatus: "ok" | "degraded" | "down" }) {
+export function HomeExperience() {
   return (
     <div className="min-h-dvh bg-surface-muted text-ink-950">
       <TideReveal
@@ -51,21 +51,9 @@ export function HomeExperience({ apiStatus }: { apiStatus: "ok" | "degraded" | "
       >
         <div className="mx-auto flex h-full max-w-6xl flex-col justify-between px-4 py-4 sm:px-8 sm:py-6">
           <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-4 py-2.5 shadow-xs backdrop-blur-sm">
-            <div className="flex items-center gap-3">
+            <Link href="/" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-950">
               <Image src="/axentra-logo.png" alt="Axentra" width={126} height={42} priority />
-              <span
-                role="status"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted px-2.5 py-1 text-[11px] font-medium text-ink-950"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`size-2 rounded-full ${
-                    apiStatus === "ok" ? "bg-mint-500" : apiStatus === "degraded" ? "bg-amber-500" : "bg-red-600"
-                  }`}
-                />
-                API: {apiStatus}
-              </span>
-            </div>
+            </Link>
 
             <div className="flex items-center gap-2">
               <Link

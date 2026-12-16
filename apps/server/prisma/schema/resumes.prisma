@@ -1,0 +1,46 @@
+// resumes schema (spec section 4). ResumeTailorRun lands with tailoring (3.6).
+
+enum ResumeKind {
+  MASTER
+  TAILORED
+
+  @@schema("resumes")
+}
+
+model ResumeDocument {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  kind        ResumeKind       @default(MASTER)
+  parentDocId String?
+  parentDoc   ResumeDocument?  @relation("ResumeBranch", fields: [parentDocId], references: [id])
+  childDocs   ResumeDocument[] @relation("ResumeBranch")
+  deletedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  versions ResumeVersion[]
+
+  @@index([userId, kind])
+  @@schema("resumes")
+}
+
+// Immutable: rows are only ever inserted; an edit is a new versionNumber
+model ResumeVersion {
+  id              String         @id @default(cuid())
+  documentId      String
+  document        ResumeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionNumber   Int
+  structuredJson  Json
+  templateKey     String         @default("ats-clean-v1")
+  storageProvider String         @default("cloudinary")
+  pdfObjectKey    String? // Cloudinary public_id, set by the PDF job (3.5)
+  atsMatchScore   Int?
+  createdAt       DateTime       @default(now())
+
+  applications JobApplication[]
+
+  @@unique([documentId, versionNumber])
+  @@schema("resumes")
+}

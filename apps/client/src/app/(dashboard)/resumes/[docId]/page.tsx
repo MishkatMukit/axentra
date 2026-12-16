@@ -1,0 +1,89 @@
+"use client";
+
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { use, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/field";
+import { useResumeDocument, useResumeVersion, useSaveVersion } from "@/features/resumes/api";
+import { EMPTY_RESUME, ResumeEditor } from "@/features/resumes/resume-editor";
+import { useAuth } from "@/lib/auth";
+
+export default function ResumeEditorPage({ params }: { params: Promise<{ docId: string }> }) {
+  const { docId } = use(params);
+  const doc = useResumeDocument(docId);
+  const save = useSaveVersion(docId);
+  const { user } = useAuth();
+  // null = follow the latest version
+  const [picked, setPicked] = useState<string | null>(null);
+  const latestId = doc.data?.versions[0]?.id;
+  const versionId = picked ?? latestId;
+  const version = useResumeVersion(versionId);
+  const [savedNumber, setSavedNumber] = useState<number | null>(null);
+
+  if (doc.isPending || (versionId && version.isPending)) {
+    return <div role="status" aria-label="Loading resume" className="h-96 max-w-3xl animate-pulse rounded-lg bg-border/60" />;
+  }
+  if (doc.isError || version.isError) {
+    const error = doc.error ?? version.error;
+    return (
+      <div role="alert" className="flex max-w-3xl flex-col items-start gap-3 rounded-lg border border-border bg-surface p-6">
+        <p className="text-[15px]">Could not load this resume: {error?.message}</p>
+        <Button variant="secondary" onClick={() => (doc.isError ? doc.refetch() : version.refetch())}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const nextNumber = (doc.data.versions[0]?.versionNumber ?? 0) + 1;
+  const viewingOld = versionId && versionId !== latestId;
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <Link href="/resumes" className="inline-flex items-center gap-1 self-start text-[13px] text-text-muted hover:text-text">
+        <ArrowLeft aria-hidden className="size-3.5" /> Resumes
+      </Link>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-2xl font-semibold">{doc.data.title}</h1>
+        {doc.data.versions.length > 0 && (
+          <div className="w-44">
+            <SelectField label="Version" value={versionId} onChange={(e) => setPicked(e.target.value === latestId ? null : e.target.value)}>
+              {doc.data.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.versionNumber}
+                  {v.id === latestId ? " (latest)" : ""}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        )}
+      </div>
+
+      <p aria-live="polite" className="text-[13px] text-text-muted">
+        {savedNumber
+          ? `Saved as version ${savedNumber}.`
+          : viewingOld
+            ? `Viewing an older version. Saving creates version ${nextNumber}; this one stays as it is.`
+            : `Versions are never overwritten: saving creates version ${nextNumber}.`}
+      </p>
+
+      <ResumeEditor
+        // Remount when the loaded version changes so the form shows it
+        key={versionId ?? "new"}
+        initial={version.data?.structuredJson ?? { ...EMPTY_RESUME, basics: { ...EMPTY_RESUME.basics, email: user?.email ?? "" } }}
+        pending={save.isPending}
+        serverError={save.error?.message}
+        onSave={(cv) =>
+          save.mutate(cv, {
+            onSuccess: async (v) => {
+              await doc.refetch();
+              setPicked(null);
+              setSavedNumber(v.versionNumber);
+            },
+          })
+        }
+      />
+    </div>
+  );
+}

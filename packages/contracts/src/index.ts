@@ -6,3 +6,4 @@ export * from "./profile/profile.ts";
 export * from "./common/pagination.ts";
 export * from "./applications/applications.ts";
 export * from "./habits/habits.ts";
+export * from "./resumes/resumes.ts";

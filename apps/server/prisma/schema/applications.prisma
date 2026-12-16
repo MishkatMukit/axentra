@@ -48,8 +48,9 @@ model JobApplication {
   parsedJdJson      Json?
   notes             String?   @db.Text
 
-  // FK to resumes.ResumeVersion is added with the resumes schema (plan step 3.4)
+  // Cross-schema FK allowed by spec section 4 (c); integrity only, never included across the boundary
   resumeVersionId String?
+  resumeVersion   ResumeVersion? @relation(fields: [resumeVersionId], references: [id], onDelete: SetNull)
 
   statusHistory ApplicationStatusHistory[]
   deletedAt     DateTime?

@@ -227,6 +227,10 @@ export function PrepSessionView({
 
   if (session.status === "FAILED") {
     const hasItems = session.items.length > 0;
+    const canRetryGeneration =
+      (session.mode === "TOPIC_BASED" && Boolean(session.topicQuery)) ||
+      session.mode === "GENERIC" ||
+      (session.mode === "JOB_POST_BASED" && Boolean(session.jobApplicationId));
     return (
       <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-status-danger/40 bg-surface p-6">
         <h2 className="font-display text-lg font-semibold">{hasItems ? "Grading failed" : "Prep generation failed"}</h2>
@@ -236,16 +240,16 @@ export function PrepSessionView({
             {submit.isPending ? "Retrying…" : "Retry grading"}
           </Button>
         ) : (
-          session.mode === "TOPIC_BASED" &&
-          session.topicQuery && (
+          canRetryGeneration && (
             <Button
               variant="secondary"
               disabled={retry.isPending}
               onClick={() =>
                 retry.mutate(
                   {
-                    mode: "TOPIC_BASED",
-                    topicQuery: session.topicQuery!,
+                    mode: session.mode,
+                    ...(session.mode === "TOPIC_BASED" && { topicQuery: session.topicQuery! }),
+                    ...(session.mode === "JOB_POST_BASED" && { jobApplicationId: session.jobApplicationId! }),
                     difficulty: session.difficulty as PrepDifficulty,
                     key: crypto.randomUUID(),
                   },
@@ -253,7 +257,7 @@ export function PrepSessionView({
                 )
               }
             >
-              {retry.isPending ? "Retrying…" : "Retry topic drill"}
+              {retry.isPending ? "Retrying…" : "Retry drill"}
             </Button>
           )
         )}

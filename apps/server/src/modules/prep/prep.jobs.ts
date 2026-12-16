@@ -4,8 +4,11 @@ import { GRADE_PREP_PROMPT } from "../../infrastructure/ai/prompts/gradePrep.js"
 import { type JobData, publish } from "../../shared/event-bus.js";
 import type { JobHandlers } from "../../shared/jobs.js";
 import { analyticsFacade } from "../analytics/index.js";
+import { applicationsFacade } from "../applications/index.js";
 import { combineGrades, normalizeGeneratedPrep, PrepGeneratedSchema, PrepGradedOpenSchema } from "./prep.helpers.js";
 import { prepRepository } from "./prep.repository.js";
+
+const DEFAULT_GENERIC_TRACKS = ["DSA Patterns", "System Design", "Behavioral STAR", "Core CS Fundamentals"];
 
 export const prepJobs: JobHandlers = {
   "prep.generate_session": {
@@ -13,14 +16,39 @@ export const prepJobs: JobHandlers = {
       const session = await prepRepository.findSessionDetail(userId, sessionId);
       if (!session || session.status !== "GENERATING") return log.info("prep session missing or already generated");
 
+      let userPayload: Record<string, unknown>;
+      if (session.mode === "TOPIC_BASED") {
+        userPayload = { mode: session.mode, difficulty: session.difficulty, topicQuery: session.topicQuery };
+      } else if (session.mode === "GENERIC") {
+        const weakSkills = await analyticsFacade.getWeakestSkillTags(userId, 5);
+        userPayload = {
+          mode: session.mode,
+          difficulty: session.difficulty,
+          focusSkills: weakSkills.length > 0 ? weakSkills : DEFAULT_GENERIC_TRACKS,
+        };
+      } else {
+        const job = session.jobApplicationId ? await applicationsFacade.getPrepContext(userId, session.jobApplicationId) : null;
+        if (!job || (!job.parsedJd && !job.jobDescriptionRaw)) {
+          await prepRepository.failGeneration(userId, sessionId, "Application or job description is no longer available");
+          return log.warn("application or JD missing, marked job-post prep failed");
+        }
+        userPayload = {
+          mode: session.mode,
+          difficulty: session.difficulty,
+          job: {
+            companyName: job.companyName,
+            position: job.position,
+            parsedJd: job.parsedJd,
+            jobDescriptionRaw: job.parsedJd ? null : job.jobDescriptionRaw,
+            missingKeywords: job.missingKeywords,
+          },
+        };
+      }
+
       const generated = await llm.generateStructured({
         promptVersion: GENERATE_PREP_PROMPT.version,
         systemPrompt: GENERATE_PREP_PROMPT.system,
-        userPayload: {
-          mode: session.mode,
-          difficulty: session.difficulty,
-          topicQuery: session.topicQuery,
-        },
+        userPayload,
         outputSchema: PrepGeneratedSchema,
         userId,
         module: "prep",

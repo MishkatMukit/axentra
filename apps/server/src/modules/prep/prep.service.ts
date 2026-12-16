@@ -12,6 +12,7 @@ import {
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
 import { publish } from "../../shared/event-bus.js";
+import { applicationsFacade } from "../applications/index.js";
 import { type PrepSessionDetailRow, type PrepSessionListRow, prepRepository } from "./prep.repository.js";
 
 const toPublicItem = (row: PrepSessionDetailRow["items"][number]): PrepItemPublicDto => ({
@@ -68,15 +69,26 @@ export const toSessionDetail = (row: PrepSessionDetailRow): PrepSessionDetail =>
 };
 
 const createSession = async (userId: string, input: CreatePrepSessionInput): Promise<PrepSessionDetail> => {
-  if (input.mode !== "TOPIC_BASED") {
-    throw new AppError("Only topic-based prep sessions are enabled yet", httpStatus.BAD_REQUEST);
+  let title: string;
+  if (input.mode === "TOPIC_BASED") {
+    title = `${input.topicQuery!} (${input.difficulty.toLowerCase()})`.slice(0, 120);
+  } else if (input.mode === "GENERIC") {
+    title = `Core technical drill (${input.difficulty.toLowerCase()})`;
+  } else {
+    const app = await applicationsFacade.getJobContext(userId, input.jobApplicationId!);
+    if (!app) throw new AppError("Application not found", httpStatus.NOT_FOUND);
+    if (!app.parsedJd && !app.jobDescriptionRaw) {
+      throw new AppError("Add a job description to this application before starting job-post prep", httpStatus.BAD_REQUEST);
+    }
+    title = `${app.companyName} — ${app.position} (${input.difficulty.toLowerCase()})`.slice(0, 120);
   }
-  const title = `${input.topicQuery!} (${input.difficulty.toLowerCase()})`.slice(0, 120);
+
   const row = await prepRepository.createSession({
     userId,
     mode: input.mode,
     title,
-    topicQuery: input.topicQuery,
+    topicQuery: input.mode === "TOPIC_BASED" ? input.topicQuery : undefined,
+    jobApplicationId: input.mode === "JOB_POST_BASED" ? input.jobApplicationId : undefined,
     difficulty: input.difficulty,
   });
   await publish("prep.session_requested", { userId, sessionId: row.id });

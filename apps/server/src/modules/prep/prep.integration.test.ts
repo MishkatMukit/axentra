@@ -178,4 +178,157 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("prep topic generation (integrat
       aiFeedback: "Accurate subset explanation; mention smaller index size.",
     });
   });
+
+  it("supports GENERIC (default tracks) and JOB_POST_BASED (parsedJd + missingKeywords)", async () => {
+    const genericRes = await authAs(aliceToken).post("/prep/sessions", { mode: "GENERIC", difficulty: "EASY" });
+    expect(genericRes.status).toBe(202);
+    const genericId = genericRes.body.data.id as string;
+
+    const sampleItems = [
+      {
+        questionType: "MCQ" as const,
+        skillTag: `${prefix} Kafka`,
+        promptText: "What guarantees ordering within a Kafka topic?",
+        options: ["Consumer group", "Partition key", "Broker ID", "Offset commit"],
+        referenceAnswer: "Partition key",
+      },
+      {
+        questionType: "MCQ" as const,
+        skillTag: `${prefix} Go`,
+        promptText: "Which Go primitive coordinates cancellation across goroutines?",
+        options: ["sync.Mutex", "context.Context", "reflect.Value", "defer"],
+        referenceAnswer: "context.Context",
+      },
+      {
+        questionType: "SHORT_ANSWER" as const,
+        skillTag: `${prefix} Kafka`,
+        promptText: "Explain at-least-once delivery trade-offs in Kafka consumers.",
+        options: null,
+        referenceAnswer: "Requires idempotent handlers because duplicate delivery can happen after rebalance.",
+      },
+      {
+        questionType: "SYSTEM_DESIGN" as const,
+        skillTag: `${prefix} gRPC`,
+        promptText: "Design an internal gRPC service with deadlines and retries.",
+        options: null,
+        referenceAnswer: "Propagate deadlines, limit retries with jitter, and guard non-idempotent RPCs.",
+      },
+      {
+        questionType: "BEHAVIORAL" as const,
+        skillTag: `${prefix} Ownership`,
+        promptText: "Describe a production incident you debugged under time pressure.",
+        options: null,
+        referenceAnswer: "Structured STAR answer with root cause and preventive guardrail.",
+      },
+    ];
+
+    vi.mocked(llm.generateStructured).mockResolvedValue({
+      title: "Core technical drill",
+      studyBriefMd: "# Brief\nCore tracks review.",
+      items: sampleItems,
+    });
+    await generateJob.run({ userId: aliceId, sessionId: genericId }, logger);
+    expect(vi.mocked(llm.generateStructured).mock.calls[0]?.[0].userPayload).toMatchObject({
+      mode: "GENERIC",
+      focusSkills: ["DSA Patterns", "System Design", "Behavioral STAR", "Core CS Fundamentals"],
+    });
+
+    // Job-post prep checks ownership + JD + missingKeywords from latest tailor run
+    const noJdAppId = (
+      await authAs(aliceToken).post("/applications", {
+        companyName: "PlainCo",
+        position: "SWE",
+        appliedDate: "2026-12-10",
+        jobType: "FULL_TIME",
+        location: "Remote",
+      })
+    ).body.data.id as string;
+    expect((await authAs(aliceToken).post("/prep/sessions", { mode: "JOB_POST_BASED", jobApplicationId: noJdAppId })).status).toBe(400);
+
+    const appId = (
+      await authAs(aliceToken).post("/applications", {
+        companyName: "StreamCo",
+        position: "Distributed Systems Engineer",
+        appliedDate: "2026-12-10",
+        jobType: "FULL_TIME",
+        location: "Remote",
+        jobDescriptionRaw: "Build Go and Kafka services with gRPC.",
+      })
+    ).body.data.id as string;
+
+    const parsedJd = {
+      roleLevel: "senior",
+      requiredSkills: ["Go", "Kafka"],
+      niceToHaveSkills: ["gRPC"],
+      coreResponsibilities: ["Operate high-throughput event pipelines"],
+      domainKeywords: ["streaming"],
+    };
+    await prisma.jobApplication.update({ where: { id: appId }, data: { parsedJdJson: parsedJd } });
+
+    const doc = await prisma.resumeDocument.create({
+      data: {
+        userId: aliceId,
+        title: "Master",
+        versions: {
+          create: {
+            versionNumber: 1,
+            structuredJson: {
+              basics: { fullName: "Alice", email: "", phone: "", location: "", links: [] },
+              summary: "",
+              skills: [],
+              experience: [],
+              projects: [],
+              education: [],
+            },
+          },
+        },
+      },
+      include: { versions: true },
+    });
+    await prisma.resumeTailorRun.create({
+      data: {
+        userId: aliceId,
+        sourceVersionId: doc.versions[0]!.id,
+        jobApplicationId: appId,
+        status: "COMPLETED",
+        missingKeywords: ["Kafka", "gRPC"],
+      },
+    });
+
+    expect((await authAs(bobToken).post("/prep/sessions", { mode: "JOB_POST_BASED", jobApplicationId: appId })).status).toBe(404);
+
+    vi.mocked(llm.generateStructured).mockClear();
+    vi.mocked(llm.generateStructured).mockResolvedValue({
+      title: "StreamCo — Distributed Systems Prep",
+      studyBriefMd: "# StreamCo Brief\nFocus on Kafka partitioning, Go context, and gRPC deadlines.",
+      items: sampleItems,
+    });
+
+    const jobPrep = await authAs(aliceToken).post("/prep/sessions", {
+      mode: "JOB_POST_BASED",
+      jobApplicationId: appId,
+      difficulty: "HARD",
+    });
+    expect(jobPrep.status).toBe(202);
+    const jobPrepId = jobPrep.body.data.id as string;
+
+    await generateJob.run({ userId: aliceId, sessionId: jobPrepId }, logger);
+
+    expect(vi.mocked(llm.generateStructured).mock.calls[0]?.[0].userPayload).toMatchObject({
+      mode: "JOB_POST_BASED",
+      difficulty: "HARD",
+      job: {
+        companyName: "StreamCo",
+        position: "Distributed Systems Engineer",
+        parsedJd,
+        missingKeywords: ["Kafka", "gRPC"],
+      },
+    });
+
+    const detail = await authAs(aliceToken).get(`/prep/sessions/${jobPrepId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.status).toBe("IN_PROGRESS");
+    expect(detail.body.data.items.some((i: { promptText: string }) => i.promptText.includes("Kafka"))).toBe(true);
+    expect(detail.body.data.items.some((i: { promptText: string }) => i.promptText.includes("Go"))).toBe(true);
+  });
 });

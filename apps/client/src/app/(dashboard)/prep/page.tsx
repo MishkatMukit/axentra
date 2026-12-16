@@ -1,13 +1,20 @@
 "use client";
 
-import { PREP_DIFFICULTIES, type PrepDifficulty, type SessionStatus } from "@axentra/contracts";
+import { PREP_DIFFICULTIES, PREP_MODES, type PrepDifficulty, type PrepMode, type SessionStatus } from "@axentra/contracts";
 import { BookOpen } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { type FormEvent, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/field";
+import { useApplications } from "@/features/applications/api";
 import { useCreatePrepSession, usePrepSessions } from "@/features/prep/api";
+
+const MODE_LABEL: Record<PrepMode, string> = {
+  TOPIC_BASED: "Topic",
+  GENERIC: "Generic",
+  JOB_POST_BASED: "Job post",
+};
 
 const STATUS_STYLE: Record<SessionStatus, { label: string; cls: string }> = {
   GENERATING: { label: "Generating", cls: "border-status-info/30 bg-status-info/5 text-status-info" },
@@ -19,20 +26,43 @@ const STATUS_STYLE: Record<SessionStatus, { label: string; cls: string }> = {
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-export default function PrepPage() {
+function PrepLauncher() {
   const router = useRouter();
-  const sessions = usePrepSessions();
+  const searchParams = useSearchParams();
+  const initialModeParam = searchParams.get("mode");
+  const initialAppParam = searchParams.get("applicationId") ?? "";
+  const initialMode: PrepMode =
+    initialModeParam === "GENERIC" || initialModeParam === "JOB_POST_BASED" || initialModeParam === "TOPIC_BASED"
+      ? initialModeParam
+      : "TOPIC_BASED";
+
   const create = useCreatePrepSession();
+  const applications = useApplications({ page: 1, limit: 100 });
+
+  const [mode, setMode] = useState<PrepMode>(initialMode);
   const [topicQuery, setTopicQuery] = useState("");
+  const [jobApplicationId, setJobApplicationId] = useState(initialAppParam);
   const [difficulty, setDifficulty] = useState<PrepDifficulty>("MEDIUM");
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
 
-  const submitTopic = (e: FormEvent) => {
+  const jdApps = (applications.data?.items ?? []).filter((a) => a.hasJobDescription);
+  const canSubmit =
+    !create.isPending &&
+    (mode === "GENERIC" ||
+      (mode === "TOPIC_BASED" && topicQuery.trim().length >= 2) ||
+      (mode === "JOB_POST_BASED" && Boolean(jobApplicationId)));
+
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const clean = topicQuery.trim();
-    if (clean.length < 2) return;
+    if (!canSubmit) return;
     create.mutate(
-      { mode: "TOPIC_BASED", topicQuery: clean, difficulty, key: idemKey },
+      {
+        mode,
+        ...(mode === "TOPIC_BASED" && { topicQuery: topicQuery.trim() }),
+        ...(mode === "JOB_POST_BASED" && { jobApplicationId }),
+        difficulty,
+        key: idemKey,
+      },
       {
         onSuccess: (s) => router.push(`/prep/${s.id}`),
         onError: () => setIdemKey(crypto.randomUUID()),
@@ -41,17 +71,43 @@ export default function PrepPage() {
   };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold">Prep</h1>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-[16px] font-semibold">Start a drill</h2>
+          <p className="text-[13px] text-text-muted">
+            {mode === "TOPIC_BASED"
+              ? "Generate a concise study brief and 5–10 escalating questions on a focused topic."
+              : mode === "GENERIC"
+                ? "Practice across DSA patterns, System Design, Behavioral STAR, and Core CS fundamentals, biased toward your weakest tracked skills."
+                : "Target a saved application's parsed JD skills and any missing keywords from resume tailoring."}
+          </p>
+        </div>
+        <div role="group" aria-label="Prep mode" className="inline-flex rounded-md border border-border bg-surface-muted p-0.5">
+          {PREP_MODES.map((m) => {
+            const active = mode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setMode(m);
+                  setIdemKey(crypto.randomUUID());
+                }}
+                className={`rounded-sm px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ink-950 ${
+                  active ? "bg-ink-950 text-white" : "text-text-muted hover:text-text"
+                }`}
+              >
+                {MODE_LABEL[m]}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <form onSubmit={submitTopic} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-        <div>
-          <h2 className="font-display text-[16px] font-semibold">Topic drill</h2>
-          <p className="text-[13px] text-text-muted">Generate a concise study brief and 5–10 escalating questions on a focused topic.</p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+        {mode === "TOPIC_BASED" ? (
           <TextField
             label="Topic"
             placeholder="PostgreSQL Indexing & Query Plans"
@@ -64,30 +120,70 @@ export default function PrepPage() {
             maxLength={200}
             required
           />
+        ) : mode === "JOB_POST_BASED" ? (
           <SelectField
-            label="Difficulty"
-            value={difficulty}
+            label="Application"
+            value={jobApplicationId}
             onChange={(e) => {
-              setDifficulty(e.target.value as PrepDifficulty);
+              setJobApplicationId(e.target.value);
               setIdemKey(crypto.randomUUID());
             }}
+            hint={jdApps.length === 0 ? "Paste a job description on an application first." : undefined}
           >
-            {PREP_DIFFICULTIES.map((d) => (
-              <option key={d} value={d}>
-                {d.charAt(0) + d.slice(1).toLowerCase()}
+            <option value="">Select an application with a job description…</option>
+            {jdApps.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.companyName} — {a.position}
               </option>
             ))}
           </SelectField>
-          <Button type="submit" disabled={create.isPending || topicQuery.trim().length < 2}>
-            {create.isPending ? "Starting…" : "Start topic drill"}
-          </Button>
-        </div>
-        {create.isError && (
-          <p role="alert" className="text-[13px] text-status-danger">
-            {create.error.message}
-          </p>
+        ) : (
+          <div className="rounded-md border border-border bg-surface-muted px-3 py-2 text-[13px] text-text-muted">
+            Core tracks: DSA patterns, System Design, Behavioral STAR, Core CS
+          </div>
         )}
-      </form>
+
+        <SelectField
+          label="Difficulty"
+          value={difficulty}
+          onChange={(e) => {
+            setDifficulty(e.target.value as PrepDifficulty);
+            setIdemKey(crypto.randomUUID());
+          }}
+        >
+          {PREP_DIFFICULTIES.map((d) => (
+            <option key={d} value={d}>
+              {d.charAt(0) + d.slice(1).toLowerCase()}
+            </option>
+          ))}
+        </SelectField>
+
+        <Button type="submit" disabled={!canSubmit}>
+          {create.isPending ? "Starting…" : `Start ${MODE_LABEL[mode].toLowerCase()} drill`}
+        </Button>
+      </div>
+
+      {create.isError && (
+        <p role="alert" className="text-[13px] text-status-danger">
+          {create.error.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export default function PrepPage() {
+  const sessions = usePrepSessions();
+
+  return (
+    <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-semibold">Prep</h1>
+      </div>
+
+      <Suspense fallback={<div className="h-36 animate-pulse rounded-lg bg-border/60" />}>
+        <PrepLauncher />
+      </Suspense>
 
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-lg font-semibold">Sessions</h2>
@@ -102,7 +198,7 @@ export default function PrepPage() {
           </div>
         ) : sessions.data.length === 0 ? (
           <p className="rounded-lg border border-border bg-surface p-6 text-[15px] text-text-muted">
-            No prep sessions yet. Start a topic drill above to build your first study brief and practice set.
+            No prep sessions yet. Start a drill above to build your first study brief and practice set.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -119,8 +215,7 @@ export default function PrepPage() {
                       <div>
                         <p className="font-medium text-text">{s.title}</p>
                         <p className="text-[13px] text-text-muted tabular-nums">
-                          {s.mode === "TOPIC_BASED" ? "Topic" : s.mode === "JOB_POST_BASED" ? "Job post" : "Generic"} ·{" "}
-                          {s.difficulty.toLowerCase()} · {s.itemCount} questions · {shortDate(s.createdAt)}
+                          {MODE_LABEL[s.mode]} · {s.difficulty.toLowerCase()} · {s.itemCount} questions · {shortDate(s.createdAt)}
                         </p>
                       </div>
                     </div>

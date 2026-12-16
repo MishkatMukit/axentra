@@ -76,6 +76,11 @@ export function EditApplication({ id, onDone }: { id: string; onDone: () => void
             <Link href={linkedResume.data ? `/resumes/${linkedResume.data.documentId}` : "/resumes"} className="text-mint-700 hover:underline">
               {linkedResume.data ? "View resume" : "Tailor from resumes"}
             </Link>
+            {app.hasJobDescription && (
+              <Link href={`/prep?mode=JOB_POST_BASED&applicationId=${app.id}`} className="text-mint-700 hover:underline">
+                Practice prep
+              </Link>
+            )}
           </div>
           {downloadPdf.isError && (
             <p role="alert" className="w-full text-[13px] text-status-danger">

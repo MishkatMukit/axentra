@@ -61,6 +61,15 @@ const listTailorRuns = (userId: string, { versionId, jobApplicationId }: ListTai
     take: 25,
   });
 
+const findLatestCompletedMissingKeywords = async (userId: string, jobApplicationId: string): Promise<string[]> => {
+  const row = await prisma.resumeTailorRun.findFirst({
+    where: { userId, jobApplicationId, status: "COMPLETED" },
+    orderBy: { createdAt: "desc" },
+    select: { missingKeywords: true },
+  });
+  return row?.missingKeywords ?? [];
+};
+
 const completeTailorRun = (
   userId: string,
   id: string,
@@ -161,6 +170,7 @@ export const resumesRepository = {
   findTailorRun,
   findTailorRunWithSource,
   listTailorRuns,
+  findLatestCompletedMissingKeywords,
   completeTailorRun,
   failTailorRun,
   approveTailorRun,

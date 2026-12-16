@@ -7,13 +7,14 @@ import {
   type Habit,
   type Rollup,
   type TimeBlock,
+  type Today,
   type UpdateHabitInput,
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
 import { profileFacade } from "../profile/index.js";
 import { type CheckInRow, type HabitRow, habitsRepository, type RollupRow } from "./habits.repository.js";
-import { resolveLocalDate } from "./localDate.js";
+import { isoWeekday, resolveLocalDate } from "./localDate.js";
 
 const notFound = () => new AppError("Habit not found", httpStatus.NOT_FOUND);
 
@@ -98,4 +99,22 @@ const removeCheckIn = async (userId: string, habitId: string, checkInId: string)
   return { checkIn: null, rollup: toRollup(rollup) };
 };
 
-export const habitsService = { create, list, update, archive, addCheckIn, removeCheckIn, localDateFor };
+const today = async (userId: string, at = new Date()): Promise<Today> => {
+  const localDate = await localDateFor(userId, at);
+  const [habits, { checkIns, rollups }] = await Promise.all([habitsRepository.listActive(userId), habitsRepository.dayActivity(userId, localDate)]);
+  const weekday = isoWeekday(localDate);
+  return {
+    localDate,
+    habits: habits.map((h) => {
+      const rollup = rollups.find((r) => r.habitId === h.id);
+      return {
+        habit: toHabit(h),
+        scheduledToday: h.scheduledWeekdays.includes(weekday),
+        rollup: rollup ? toRollup(rollup) : null,
+        checkIns: checkIns.filter((c) => c.habitId === h.id).map(toCheckIn),
+      };
+    }),
+  };
+};
+
+export const habitsService = { create, list, update, archive, addCheckIn, removeCheckIn, localDateFor, today };

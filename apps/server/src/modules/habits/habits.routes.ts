@@ -10,7 +10,8 @@ export const habitsRoutes = Router();
 habitsRoutes.use(auth);
 habitsRoutes.get("/", habitsController.list);
 habitsRoutes.post("/", validate(CreateHabitSchema), habitsController.create);
-// Static segments (/today, /matrix) must stay above the /:id routes (spec section 7)
+// Static segments must stay above the /:id routes (spec section 7)
+habitsRoutes.get("/today", habitsController.today);
 habitsRoutes.patch("/:id", validate(UpdateHabitSchema), habitsController.update);
 habitsRoutes.delete("/:id", habitsController.archive);
 habitsRoutes.post("/:id/check-ins", idempotency, validate(CreateCheckInSchema), habitsController.addCheckIn);

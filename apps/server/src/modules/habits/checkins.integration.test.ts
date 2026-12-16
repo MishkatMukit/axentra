@@ -85,6 +85,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("habit check-ins (integration)",
     expect(res.body.data.rollup).toMatchObject({ completedTimeBlocks: ["MORNING"], completionRatio: 0.5 });
   });
 
+  it("files a 01:30 check-in under the previous day in /today", async () => {
+    const id = await newHabit({ trackingMode: "BINARY" });
+    // 01:30 on Dec 21 in Asia/Dhaka (the profile default, cutoff 04:00)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T19:30:00Z"));
+    try {
+      token = await signAccessToken((await prisma.user.findUniqueOrThrow({ where: { email: `${prefix}@axentra.test` } })).id);
+      const res = await checkIn(id);
+      expect(res.body.data.checkIn.localDate).toBe("2026-12-20");
+
+      const today = await request(app).get("/api/v1/habits/today").set("Authorization", `Bearer ${token}`);
+      expect(today.body.data.localDate).toBe("2026-12-20");
+      const entry = today.body.data.habits.find((h: { habit: { id: string } }) => h.habit.id === id);
+      expect(entry).toMatchObject({ scheduledToday: true, rollup: { status: "COMPLETED" } });
+      expect(entry.checkIns).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("requires an Idempotency-Key", async () => {
     const id = await newHabit({ trackingMode: "BINARY" });
     const res = await request(app).post(`/api/v1/habits/${id}/check-ins`).set("Authorization", `Bearer ${token}`).send({});

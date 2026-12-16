@@ -75,7 +75,17 @@ const removeCheckIn = (habit: HabitForRollup, checkInId: string) =>
 
 export type HabitRow = Awaited<ReturnType<typeof create>>;
 
+// Everything the Today view needs for one habit day, in two queries
+const dayActivity = async (userId: string, localDate: string) => {
+  const date = dateOnly(localDate);
+  const [checkIns, rollups] = await prisma.$transaction([
+    prisma.habitCheckIn.findMany({ where: { userId, localDate: date }, orderBy: { occurredAt: "asc" } }),
+    prisma.habitDailyRollup.findMany({ where: { userId, localDate: date } }),
+  ]);
+  return { checkIns, rollups };
+};
+
 export type CheckInRow = Awaited<ReturnType<typeof addCheckIn>>["checkIn"];
 export type RollupRow = Awaited<ReturnType<typeof addCheckIn>>["rollup"];
 
-export const habitsRepository = { create, listActive, findOwned, update, archive, addCheckIn, removeCheckIn };
+export const habitsRepository = { create, listActive, findOwned, update, archive, addCheckIn, removeCheckIn, dayActivity };

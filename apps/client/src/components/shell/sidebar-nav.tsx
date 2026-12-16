@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, LayoutDashboard, LogOut, type LucideIcon, Settings } from "lucide-react";
+import { Briefcase, CalendarCheck, LayoutDashboard, LogOut, type LucideIcon, Settings } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/applications", label: "Applications", icon: Briefcase },
+  { href: "/habits", label: "Habits", icon: CalendarCheck },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

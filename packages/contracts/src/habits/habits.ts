@@ -106,3 +106,15 @@ export type CreateCheckInInput = z.infer<typeof CreateCheckInSchema>;
 export type CheckIn = z.infer<typeof CheckInSchema>;
 export type Rollup = z.infer<typeof RollupSchema>;
 export type CheckInResult = z.infer<typeof CheckInResultSchema>;
+
+export const TodayHabitSchema = z.object({
+  habit: HabitSchema,
+  scheduledToday: z.boolean(),
+  rollup: RollupSchema.nullable(),
+  checkIns: z.array(CheckInSchema), // oldest first: the intraday timeline
+});
+
+export const TodaySchema = z.object({ localDate: z.string(), habits: z.array(TodayHabitSchema) });
+
+export type TodayHabit = z.infer<typeof TodayHabitSchema>;
+export type Today = z.infer<typeof TodaySchema>;

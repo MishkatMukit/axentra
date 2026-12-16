@@ -1,4 +1,4 @@
-import type { CheckInResult, Habit } from "@axentra/contracts";
+import type { CheckInResult, Habit, Today } from "@axentra/contracts";
 import httpStatus from "http-status";
 import catchAsync from "../../shared/utils/catchAsync.js";
 import sendResponse from "../../shared/utils/sendResponse.js";
@@ -49,4 +49,8 @@ const removeCheckIn = catchAsync(async (req, res) => {
   });
 });
 
-export const habitsController = { create, list, update, archive, addCheckIn, removeCheckIn };
+const today = catchAsync(async (req, res) => {
+  sendResponse<Today>(res, { success: true, statusCode: httpStatus.OK, message: "Today", data: await habitsService.today(req.user!.id) });
+});
+
+export const habitsController = { create, list, update, archive, addCheckIn, removeCheckIn, today };

@@ -1,4 +1,4 @@
-// analytics schema (spec section 4). SkillTag lands with JD parsing (3.3); mastery and readiness in M5.
+// analytics schema (spec section 4). Mastery and readiness models land in M5.
 
 model AiExecutionLog {
   id               String   @id @default(cuid())
@@ -16,5 +16,14 @@ model AiExecutionLog {
   createdAt        DateTime @default(now())
 
   @@index([userId, createdAt(sort: Desc)])
+  @@schema("analytics")
+}
+
+// Shared skill taxonomy for JDs, prep and interviews. JD parsing (3.3) creates rows; nothing edits them yet.
+model SkillTag {
+  slug        String @id
+  displayName String
+  category    String
+
   @@schema("analytics")
 }

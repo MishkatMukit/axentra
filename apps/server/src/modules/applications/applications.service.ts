@@ -11,6 +11,7 @@ import type {
 } from "@axentra/contracts";
 import httpStatus from "http-status";
 import { AppError } from "../../shared/errors.js";
+import { publish } from "../../shared/event-bus.js";
 import { computeFunnel } from "./funnel.js";
 import { type ApplicationDetailRow, type ApplicationRow, applicationsRepository } from "./applications.repository.js";
 
@@ -55,6 +56,7 @@ const getDetail = async (userId: string, id: string): Promise<ApplicationDetail>
 
 const create = async (userId: string, input: CreateApplicationInput): Promise<ApplicationDetail> => {
   const row = await applicationsRepository.create(userId, input);
+  if (row.jobDescriptionRaw) await publish("application.jd_updated", { userId, applicationId: row.id });
   return getDetail(userId, row.id);
 };
 
@@ -64,7 +66,12 @@ const list = async (userId: string, query: ListApplicationsQuery): Promise<{ dat
 };
 
 const update = async (userId: string, id: string, input: UpdateApplicationInput): Promise<ApplicationDetail> => {
-  if (!(await applicationsRepository.update(userId, id, input))) throw notFound();
+  const before = await applicationsRepository.findJobDescription(userId, id);
+  if (!before) throw notFound();
+  // Re-parse only when the text actually changed: the edit form resends the JD on every save
+  const jdChanged = input.jobDescriptionRaw !== undefined && input.jobDescriptionRaw !== before.jobDescriptionRaw;
+  if (!(await applicationsRepository.update(userId, id, input, jdChanged))) throw notFound();
+  if (jdChanged && input.jobDescriptionRaw) await publish("application.jd_updated", { userId, applicationId: id });
   return getDetail(userId, id);
 };
 

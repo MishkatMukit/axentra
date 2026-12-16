@@ -1,12 +1,13 @@
 import { Worker } from "bullmq";
 import { logger } from "./config/logger.js";
+import { applicationsJobs } from "./modules/applications/applications.jobs.js";
 import { prisma } from "./config/prisma.js";
 import { redis } from "./config/redis.js";
 import { handleFailure, type JobHandlers, runJob } from "./shared/jobs.js";
 import { QUEUES, type QueueName, workerConnection } from "./shared/queue.js";
 
-// Process 2 (spec section 2). Each module's *.jobs.ts handlers are registered here as their steps land (from 3.3).
-const handlers: JobHandlers = {};
+// Process 2 (spec section 2). Each module's *.jobs.ts handlers are registered here.
+const handlers: JobHandlers = { ...applicationsJobs };
 
 const workers = (Object.keys(QUEUES) as QueueName[]).map((name) => {
   const worker = new Worker(name, (job) => runJob(handlers, job, QUEUES[name].timeoutMs), {

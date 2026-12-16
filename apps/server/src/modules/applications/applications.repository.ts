@@ -1,6 +1,6 @@
 import type { CreateApplicationInput, JobStatus, ListApplicationsQuery, UpdateApplicationInput } from "@axentra/contracts";
 import { prisma } from "../../config/prisma.js";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 
 const toDate = (d: string) => new Date(`${d}T00:00:00.000Z`);
 
@@ -49,11 +49,27 @@ const findById = (userId: string, id: string) =>
     include: { statusHistory: { orderBy: { changedAt: "asc" } } },
   });
 
-// Returns false when the row does not exist for this user
-const update = async (userId: string, id: string, input: UpdateApplicationInput) => {
+// Returns false when the row does not exist for this user. A changed JD drops the old parse so it is never shown against new text.
+const update = async (userId: string, id: string, input: UpdateApplicationInput, jdChanged = false) => {
   const { count } = await prisma.jobApplication.updateMany({
     where: owned(userId, id),
-    data: { ...input, ...(input.appliedDate && { appliedDate: toDate(input.appliedDate) }) },
+    data: {
+      ...input,
+      ...(input.appliedDate && { appliedDate: toDate(input.appliedDate) }),
+      ...(jdChanged && { parsedJdJson: Prisma.DbNull }),
+    },
+  });
+  return count === 1;
+};
+
+const findJobDescription = (userId: string, id: string) =>
+  prisma.jobApplication.findFirst({ where: owned(userId, id), select: { jobDescriptionRaw: true } });
+
+// Saves only if the JD is unchanged since it was read, so a slow job cannot overwrite a newer parse
+const saveParsedJd = async (userId: string, id: string, parsedFrom: string, parsed: Prisma.InputJsonObject) => {
+  const { count } = await prisma.jobApplication.updateMany({
+    where: { ...owned(userId, id), jobDescriptionRaw: parsedFrom },
+    data: { parsedJdJson: parsed },
   });
   return count === 1;
 };
@@ -85,4 +101,14 @@ const funnelData = (userId: string) =>
 export type ApplicationRow = Awaited<ReturnType<typeof create>>;
 export type ApplicationDetailRow = NonNullable<Awaited<ReturnType<typeof findById>>>;
 
-export const applicationsRepository = { create, list, findById, update, softDelete, changeStatus, funnelData };
+export const applicationsRepository = {
+  create,
+  list,
+  findById,
+  update,
+  findJobDescription,
+  saveParsedJd,
+  softDelete,
+  changeStatus,
+  funnelData,
+};

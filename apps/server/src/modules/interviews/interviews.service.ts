@@ -201,4 +201,13 @@ const resume = async (userId: string, id: string): Promise<ResumeInterviewRespon
   };
 };
 
-export const interviewsService = { provision, list, get, end, resume };
+const reEvaluate = async (userId: string, id: string): Promise<InterviewDetail> => {
+  const res = await interviewsRepository.markForReEvaluation(userId, id);
+  if (res.kind === "NOT_FOUND") throw new AppError("Interview not found", httpStatus.NOT_FOUND);
+  if (res.kind === "NOT_ENDED") throw new AppError("End the interview before re-evaluating", httpStatus.CONFLICT);
+  if (res.kind === "ALREADY_RUNNING") throw new AppError("Evaluation is already in progress", httpStatus.CONFLICT);
+  await publish("interview.completed", { userId, interviewId: id });
+  return toInterviewDetail(res.row);
+};
+
+export const interviewsService = { provision, list, get, end, resume, reEvaluate };

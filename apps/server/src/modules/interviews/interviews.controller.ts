@@ -57,4 +57,13 @@ const resume = catchAsync(async (req, res) => {
   });
 });
 
-export const interviewsController = { provision, list, get, end, resume };
+const reEvaluate = catchAsync(async (req, res) => {
+  sendResponse<InterviewDetail>(res, {
+    success: true,
+    statusCode: httpStatus.ACCEPTED,
+    message: "Interview re-evaluation queued",
+    data: await interviewsService.reEvaluate(req.user!.id, String(req.params.id)),
+  });
+});
+
+export const interviewsController = { provision, list, get, end, resume, reEvaluate };

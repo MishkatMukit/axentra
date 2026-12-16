@@ -284,6 +284,26 @@ const refreshForResume = (userId: string, id: string) =>
     return { kind: "OK" as const, row: refreshed };
   });
 
+const markForReEvaluation = (userId: string, id: string) =>
+  prisma.$transaction(async (tx) => {
+    const existing = await tx.mockInterview.findFirst({ where: owned(userId, id), select: { state: true } });
+    if (!existing) return { kind: "NOT_FOUND" as const };
+    if (existing.state === "PROVISIONED" || existing.state === "LIVE") return { kind: "NOT_ENDED" as const };
+    if (existing.state === "EVALUATING") return { kind: "ALREADY_RUNNING" as const };
+
+    const { count } = await tx.mockInterview.updateMany({
+      where: { ...owned(userId, id), state: { in: ["COMPLETED", "EVALUATED", "FAILED"] } },
+      data: { state: "EVALUATING", errorMessage: null },
+    });
+    if (count !== 1) return { kind: "ALREADY_RUNNING" as const };
+
+    const row = await tx.mockInterview.findUniqueOrThrow({
+      where: { id },
+      include: { turns: { orderBy: { sequenceNumber: "asc" } }, evaluation: true },
+    });
+    return { kind: "OK" as const, row };
+  });
+
 export type InterviewDetailRow = NonNullable<Awaited<ReturnType<typeof findDetail>>>;
 export type InterviewListRow = Awaited<ReturnType<typeof listInterviews>>["rows"][number];
 
@@ -301,4 +321,5 @@ export const interviewsRepository = {
   failEvaluation,
   closeStaleLive,
   refreshForResume,
+  markForReEvaluation,
 };

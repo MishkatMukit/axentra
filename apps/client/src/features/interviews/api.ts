@@ -72,3 +72,14 @@ export const useResumeInterview = (id: string) => {
     },
   });
 };
+
+export const useReEvaluateInterview = (id: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<InterviewDetail>(`/interviews/${id}/re-evaluate`, { method: "POST" }),
+    onSuccess: (interview) => {
+      queryClient.setQueryData(interviewKeys.detail(id), interview);
+      return queryClient.invalidateQueries({ queryKey: interviewKeys.list() });
+    },
+  });
+};

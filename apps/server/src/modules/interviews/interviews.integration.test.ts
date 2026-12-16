@@ -247,5 +247,41 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("interviews provision (integrati
     // Completing it causes subsequent resume attempts to return 409
     await authAs(aliceToken).post(`/interviews/${live.id}/end`, {});
     expect((await authAs(aliceToken).post(`/interviews/${live.id}/resume`, {})).status).toBe(409);
+
+    // Evaluate and then re-evaluate with updated scores
+    vi.mocked(llm.generateStructured).mockResolvedValueOnce({
+      technicalScore: 70,
+      problemSolvingScore: 70,
+      communicationScore: 70,
+      clarityScore: 70,
+      jdRelevanceScore: 70,
+      skillBreakdown: [{ skillName: `${prefix} Redis`, score: 70, note: "Covered basics." }],
+      strengths: ["Clear overview"],
+      weaknesses: ["Skipped fsync intervals"],
+      improvementPlanMd: "- Review AOF appendfsync policies.",
+    });
+    await evaluateJob.run({ userId: aliceId, interviewId: live.id }, logger);
+
+    vi.mocked(publish).mockClear();
+    const reEvalRes = await authAs(aliceToken).post(`/interviews/${live.id}/re-evaluate`, {});
+    expect(reEvalRes.status).toBe(202);
+    expect(reEvalRes.body.data.state).toBe("EVALUATING");
+    expect(publish).toHaveBeenCalledWith("interview.completed", { userId: aliceId, interviewId: live.id });
+
+    vi.mocked(llm.generateStructured).mockResolvedValueOnce({
+      technicalScore: 90,
+      problemSolvingScore: 90,
+      communicationScore: 90,
+      clarityScore: 90,
+      jdRelevanceScore: 90,
+      skillBreakdown: [{ skillName: `${prefix} Redis`, score: 90, note: "Thorough trade-offs." }],
+      strengths: ["Strong persistence comparison"],
+      weaknesses: ["Could touch RDB fork memory overhead"],
+      improvementPlanMd: "- Practice copy-on-write fork latency analysis.",
+    });
+    await evaluateJob.run({ userId: aliceId, interviewId: live.id }, logger);
+    const updated = await authAs(aliceToken).get(`/interviews/${live.id}`);
+    expect(updated.body.data.state).toBe("EVALUATED");
+    expect(updated.body.data.evaluation.overallScore).toBe(90);
   });
 });

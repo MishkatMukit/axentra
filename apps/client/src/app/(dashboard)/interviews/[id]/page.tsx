@@ -5,6 +5,7 @@ import Link from "next/link";
 import { use } from "react";
 import { Button } from "@/components/ui/button";
 import { useEndInterview, useInterview } from "@/features/interviews/api";
+import { InterviewScorecard } from "@/features/interviews/interview-scorecard";
 import { VoicePrompt } from "@/features/interviews/voice-prompt";
 
 export default function InterviewSessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,10 +43,7 @@ export default function InterviewSessionPage({ params }: { params: Promise<{ id:
           )}
         </>
       ) : (
-        <div className="rounded-lg border border-border bg-surface p-6">
-          <h1 className="font-display text-lg font-semibold">Interview {interview.data.state.toLowerCase()}</h1>
-          <p className="mt-1 text-[14px] text-text-muted">{interview.data.turns.length} transcript turns saved.</p>
-        </div>
+        <InterviewScorecard interview={interview.data} />
       )}
     </div>
   );

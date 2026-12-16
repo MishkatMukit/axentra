@@ -53,13 +53,13 @@ export function MenuPopup({
       >
         <MenuPrimitive.Popup
           className={cn(
-            "relative flex not-[class*='w-']:min-w-44 origin-(--transform-origin) rounded-lg border border-border bg-surface text-text shadow-lg outline-none transition-[transform,opacity] duration-150 focus:outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
+            "relative flex not-[class*='w-']:min-w-44 origin-(--transform-origin) rounded-lg border border-border bg-surface text-text shadow-lg outline-none focus:outline-none",
             className,
           )}
           data-slot="menu-popup"
           {...props}
         >
-          <div className="max-h-(--available-height) w-full overflow-y-auto p-1">{children}</div>
+          <div className="max-h-[min(9rem,var(--available-height))] w-full overflow-y-auto p-1">{children}</div>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPortal>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "lucide-react";
 import type * as React from "react";
 import { useDialogContainer } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -85,28 +85,15 @@ export function SelectPopup({
         side={side}
         sideOffset={sideOffset}
       >
-        <SelectPrimitive.Popup
-          className="origin-(--transform-origin) text-text outline-none transition-[transform,opacity] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
-          data-slot="select-popup"
-          {...props}
-        >
-          <SelectPrimitive.ScrollUpArrow
-            className="top-0 z-50 flex h-6 w-full cursor-default items-center justify-center rounded-t-lg bg-linear-to-b from-surface from-60% text-text-muted"
-            data-slot="select-scroll-up-arrow"
-          >
-            <ChevronUpIcon aria-hidden="true" className="relative size-4" />
-          </SelectPrimitive.ScrollUpArrow>
+        <SelectPrimitive.Popup className="origin-(--transform-origin) text-text outline-none" data-slot="select-popup" {...props}>
           <div className="relative h-full min-w-(--anchor-width) rounded-lg border border-border bg-surface shadow-lg">
-            <SelectPrimitive.List className={cn("max-h-(--available-height) overflow-y-auto p-1", className)} data-slot="select-list">
+            <SelectPrimitive.List
+              className={cn("max-h-[min(8.75rem,var(--available-height))] overflow-y-auto p-1", className)}
+              data-slot="select-list"
+            >
               {children}
             </SelectPrimitive.List>
           </div>
-          <SelectPrimitive.ScrollDownArrow
-            className="bottom-0 z-50 flex h-6 w-full cursor-default items-center justify-center rounded-b-lg bg-linear-to-t from-surface from-60% text-text-muted"
-            data-slot="select-scroll-down-arrow"
-          >
-            <ChevronDownIcon aria-hidden="true" className="relative size-4" />
-          </SelectPrimitive.ScrollDownArrow>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

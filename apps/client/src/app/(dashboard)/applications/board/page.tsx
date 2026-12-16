@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBoard, useMoveApplication } from "@/features/applications/api";
 import { STATUS_LABEL, STATUS_TONE } from "@/features/applications/labels";
-import { ViewSwitch } from "@/features/applications/view-switch";
 import { formatShortDate } from "@/features/applications/format";
 
 const DRAG_TYPE = "application/x-axentra-application";
@@ -85,7 +84,6 @@ export default function BoardPage() {
           <p className="text-[11px] font-semibold tracking-wider text-text-muted uppercase">Pipeline</p>
           <h1 className="mt-1 font-display text-2xl font-semibold text-ink-950">Application board</h1>
         </div>
-        <ViewSwitch />
       </div>
 
       <p role="status" aria-live="polite" className="min-h-5 text-[13px] text-text-muted">

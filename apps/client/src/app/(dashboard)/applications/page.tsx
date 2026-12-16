@@ -23,7 +23,6 @@ import { EditApplication } from "@/features/applications/edit-application";
 import { buildApplicationsCsv, computeStatusCounts, formatRelativeDays, formatShortDate } from "@/features/applications/format";
 import { JOB_TYPE_LABEL, STATUS_LABEL, WORK_MODE_LABEL } from "@/features/applications/labels";
 import { StatusBadge } from "@/features/applications/status-badge";
-import { ViewSwitch } from "@/features/applications/view-switch";
 
 const LIMIT = 20;
 
@@ -198,7 +197,6 @@ export default function ApplicationsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <ViewSwitch />
           <button
             type="button"
             disabled={items.length === 0}

@@ -131,6 +131,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("auth (integration)", () => {
     });
   });
 
+  describe("set password", () => {
+    it("lets a Google-only user add a password and then log in with it", async () => {
+      const googleEmail = `${prefix}-google@axentra.test`;
+      const created = await prisma.user.create({
+        data: { email: googleEmail, authProvider: "GOOGLE", googleId: `${prefix}-gid`, emailVerified: true, profile: { create: { fullName: "G" } } },
+      });
+      const { signAccessToken } = await import("../../infrastructure/auth/jwt.js");
+      const token = await signAccessToken(created.id);
+
+      const set = await request(app).post("/api/v1/auth/set-password").set("Authorization", `Bearer ${token}`).send({ password });
+      expect(set.status).toBe(200);
+      expect(set.body.data).toMatchObject({ authProvider: "BOTH", hasGoogleLinked: true });
+
+      const res = await request(app).post("/api/v1/auth/login").send({ email: googleEmail, password });
+      expect(res.status).toBe(200);
+
+      const again = await request(app).post("/api/v1/auth/set-password").set("Authorization", `Bearer ${token}`).send({ password });
+      expect(again.status).toBe(409);
+    });
+  });
+
   describe("logout", () => {
     it("revokes the refresh token and clears the cookie", async () => {
       const a = refreshCookie(await login())!;

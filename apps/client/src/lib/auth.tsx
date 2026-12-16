@@ -14,6 +14,7 @@ type AuthContextValue = AuthState & {
   signIn: (input: LoginInput) => Promise<void>;
   signUp: (input: RegisterInput) => Promise<void>;
   signOut: () => Promise<void>;
+  setUser: (user: AuthUser) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -49,7 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
   }, [startSession, queryClient]);
 
-  const value = useMemo(() => ({ ...state, signIn, signUp, signOut }), [state, signIn, signUp, signOut]);
+  // For account changes that return a fresh AuthUser (e.g. set-password)
+  const setUser = useCallback((user: AuthUser) => setState({ status: "authenticated", user }), []);
+
+  const value = useMemo(
+    () => ({ ...state, signIn, signUp, signOut, setUser }),
+    [state, signIn, signUp, signOut, setUser],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

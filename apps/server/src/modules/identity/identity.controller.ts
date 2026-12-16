@@ -67,6 +67,15 @@ const me = catchAsync(async (req, res) => {
   });
 });
 
+const setPassword = catchAsync(async (req, res) => {
+  sendResponse<AuthUser>(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Password set",
+    data: await identityService.setPassword(req.user!.id, req.body),
+  });
+});
+
 // Google returns the browser here: set the refresh cookie and hand off to the client, never a token in the URL
 const googleCallback = catchAsync(async (req, res) => {
   const issued = await identityService.loginWithGoogle(res.locals.googleIdentity, clientMeta(req));
@@ -83,4 +92,4 @@ const googleError: ErrorRequestHandler = (err, req, res, _next) => {
   res.redirect(httpStatus.FOUND, url.toString());
 };
 
-export const identityController = { register, login, refresh, logout, me, googleCallback, googleError };
+export const identityController = { register, login, refresh, logout, me, setPassword, googleCallback, googleError };

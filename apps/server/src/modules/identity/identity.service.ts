@@ -1,4 +1,4 @@
-import type { AuthSession, AuthUser, LoginInput, RegisterInput } from "@axentra/contracts";
+import type { AuthSession, AuthUser, LoginInput, RegisterInput, SetPasswordInput } from "@axentra/contracts";
 import bcrypt from "bcryptjs";
 import httpStatus from "http-status";
 import { createHash, randomBytes } from "node:crypto";
@@ -136,10 +136,18 @@ const logout = async (refreshToken: string | undefined): Promise<void> => {
   if (refreshToken) await identityRepository.revokeRefreshToken(hashToken(refreshToken));
 };
 
+const setPassword = async (userId: string, input: SetPasswordInput): Promise<AuthUser> => {
+  const user = await identityRepository.findById(userId);
+  if (!user || !user.isActive) throw new AppError("Authentication required", httpStatus.UNAUTHORIZED);
+  const updated = await identityRepository.setInitialPassword(userId, await bcrypt.hash(input.password, BCRYPT_ROUNDS));
+  if (!updated) throw new AppError("This account already has a password", httpStatus.CONFLICT);
+  return toAuthUser(updated);
+};
+
 const getMe = async (userId: string): Promise<AuthUser> => {
   const user = await identityRepository.findById(userId);
   if (!user || !user.isActive) throw new AppError("Authentication required", httpStatus.UNAUTHORIZED);
   return toAuthUser(user);
 };
 
-export const identityService = { register, login, loginWithGoogle, refresh, logout, getMe };
+export const identityService = { register, login, loginWithGoogle, setPassword, refresh, logout, getMe };

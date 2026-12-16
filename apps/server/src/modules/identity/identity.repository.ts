@@ -55,6 +55,15 @@ const linkGoogle = (id: string, data: { googleId: string; googleEmail: string })
     data: { ...data, emailVerified: true, authProvider: "BOTH", lastLoginAt: new Date() },
   });
 
+// Only a user without a password can set one; returns null if a password already exists (race-safe)
+const setInitialPassword = async (id: string, passwordHash: string) => {
+  const { count } = await prisma.user.updateMany({
+    where: { id, passwordHash: null },
+    data: { passwordHash, authProvider: "BOTH" },
+  });
+  return count === 1 ? prisma.user.findUnique({ where: { id } }) : null;
+};
+
 const touchLastLogin = (id: string) =>
   prisma.user.update({ where: { id }, data: { lastLoginAt: new Date() } });
 
@@ -89,6 +98,7 @@ export const identityRepository = {
   findByGoogleId,
   createGoogleUserWithProfile,
   linkGoogle,
+  setInitialPassword,
   touchLastLogin,
   createRefreshToken,
   findRefreshToken,

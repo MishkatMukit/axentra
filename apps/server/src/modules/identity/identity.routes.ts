@@ -1,4 +1,4 @@
-import { LoginSchema, RegisterSchema } from "@axentra/contracts";
+import { LoginSchema, RegisterSchema, SetPasswordSchema } from "@axentra/contracts";
 import { Router } from "express";
 import { googleAuth } from "../../infrastructure/auth/passport.js";
 import { auth } from "../../shared/middleware/auth.js";
@@ -16,6 +16,7 @@ identityRoutes.post("/login", authLimit, validate(LoginSchema), identityControll
 identityRoutes.post("/refresh", identityController.refresh);
 identityRoutes.post("/logout", identityController.logout);
 identityRoutes.get("/me", auth, identityController.me);
+identityRoutes.post("/set-password", authLimit, auth, validate(SetPasswordSchema), identityController.setPassword);
 
 // Static paths, registered before any :param route (spec section 7)
 identityRoutes.get("/google", authLimit, ...googleAuth.start, identityController.googleError);
